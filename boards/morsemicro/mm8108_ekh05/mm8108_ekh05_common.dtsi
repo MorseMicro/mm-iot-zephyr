@@ -230,6 +230,15 @@
 	status = "okay";
 };
 
+&adc4_common {
+	st,adc-prescaler = <4>;
+	status = "okay";
+};
+
+&adc4 {
+	status = "okay";
+};
+
 &vbat4 {
 	status = "okay";
 };
