@@ -16,6 +16,7 @@ tests:
     integration_platforms:
       - mm6108_ekh05
       - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     tags:
       - wifi
       - net
@@ -99,7 +100,7 @@ tests:
     build_only: true
     platform_allow: mm6108_ekh05/stm32u585xx/sdio
     integration_platforms:
-      - mm6108_ekh05
+      - mm6108_ekh05/stm32u585xx/sdio
     tags: [wifi, halow, build, sdio]
     extra_args:
       # ST's SDHC driver emits warnings
@@ -117,7 +118,7 @@ tests:
     build_only: true
     platform_allow: mm8108_ekh05/stm32u585xx/sdio
     integration_platforms:
-      - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     tags: [wifi, halow, build, sdio]
     extra_args:
       # ST's SDHC driver emits warnings

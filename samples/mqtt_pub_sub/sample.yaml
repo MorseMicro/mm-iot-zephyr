@@ -11,11 +11,13 @@ tests:
     platform_allow:
       - mm6108_ekh05
       - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     build_only: false
     build_on_all: false
     integration_platforms:
       - mm6108_ekh05
       - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     extra_configs:
       - CONFIG_WIFI_SSID="${AP_SSID}"
       - CONFIG_WIFI_PSK="${AP_PSK}"
