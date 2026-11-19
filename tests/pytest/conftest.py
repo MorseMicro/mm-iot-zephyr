@@ -36,15 +36,15 @@ def reboot_before_test(dut: DeviceAdapter, shell: Shell) -> None:
     dut.clear_buffer()
 
 
-_IFACE_HEADER_RE = re.compile(r"^Interface\s+\S+\s+\(\S+\)\s+\(.*\)\s+\[(\d+)\]")
+_IFACE_HEADER_RE = re.compile(r"^Interface\s+\S+\s+\(\S+\)\s+\((.*)\)\s+\[(\d+)\]")
 _DEVICE_RE = re.compile(r"^Device\s*:\s*(\S+)")
 
 
 @pytest.fixture
 def wifi_iface(shell: Shell) -> int:
     # Down interfaces don't display anything useful without explicitly targetting them
-    indices = [int(m.group(1)) for line in shell.exec_command("net iface")
-               if (m := _IFACE_HEADER_RE.match(line.strip()))]
+    indices = [int(m.group(2)) for line in shell.exec_command("net iface")
+               if (m := _IFACE_HEADER_RE.match(line.strip())) and m.group(1) == "WiFi"]
 
     for idx in indices:
         out = shell.exec_command(f"net iface {idx}")
@@ -52,7 +52,11 @@ def wifi_iface(shell: Shell) -> int:
         if device and "morse" in device.lower():
             return idx
 
-    pytest.fail(f"no morse wifi interface found among `net iface` indices {indices}")
+    # The device name is the devicetree node name, which isn't always morse-specific (e.g. "wifi")
+    if len(indices) == 1:
+        return indices[0]
+
+    pytest.fail(f"no morse wifi interface found among `net iface` WiFi indices {indices}")
 
 
 @pytest.fixture
