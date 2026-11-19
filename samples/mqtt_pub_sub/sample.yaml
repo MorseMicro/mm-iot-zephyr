@@ -16,6 +16,10 @@ tests:
     integration_platforms:
       - mm6108_ekh05
       - mm8108_ekh05
+    extra_configs:
+      - CONFIG_WIFI_SSID="${AP_SSID}"
+      - CONFIG_WIFI_PSK="${AP_PSK}"
+      - CONFIG_MQTT_BROKER_ADDR="${IPV4}"
     harness: console
     harness_config:
       type: multi_line
@@ -36,6 +40,10 @@ tests:
     build_only: false
     build_on_all: false
     extra_args: SHIELD=morsemicro_mmech08
+    extra_configs:
+      - CONFIG_WIFI_SSID="${AP_SSID}"
+      - CONFIG_WIFI_PSK="${AP_PSK}"
+      - CONFIG_MQTT_BROKER_ADDR="${IPV4}"
     harness: console
     harness_config:
       type: multi_line
