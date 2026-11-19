@@ -1,6 +1,10 @@
 # Copyright 2026 Morse Micro
 # SPDX-License-Identifier: Apache-2.0
 
+common:
+  extra_configs:
+    - CONFIG_WIFI_MORSEMICRO_REGION="${COUNTRY_CODE}"
+
 tests:
   halow_ap_mode.build:
     platform_allow:

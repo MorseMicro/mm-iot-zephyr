@@ -1,6 +1,10 @@
 # Copyright 2025-2026 Morse Micro
 # SPDX-License-Identifier: Apache-2.0
 
+common:
+  extra_configs:
+    - CONFIG_WIFI_MORSEMICRO_REGION="${COUNTRY_CODE}"
+
 tests:
   # Needs a real DUT, a live AP, and an MQTT broker reachable from it.
   mqtt_pub_sub.run:
