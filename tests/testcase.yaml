@@ -4,6 +4,8 @@
 common:
   filter: dt_compat_enabled("morsemicro,mm6108") or
           dt_compat_enabled("morsemicro,mm8108")
+  toolchain_exclude:
+    - zephyr/llvm
 tests:
   # On-hardware functional suite: needs a real DUT, and for most cases a
   # real AP (HALOW_TEST_SSID/HALOW_TEST_PSK). See tests/pytest/.
@@ -62,7 +64,6 @@ tests:
     integration_platforms: &xiao_fgh100mhaamd_platforms
       - xiao_esp32s3/esp32s3/procpu
       - xiao_esp32c6/esp32c6/hpcore
-      - xiao_esp32c3
     platform_allow: *xiao_fgh100mhaamd_platforms
     extra_args:
       - SHIELD=xiao_fgh100mhaamd

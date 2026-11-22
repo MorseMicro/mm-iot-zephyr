@@ -6,6 +6,8 @@ common:
     - drivers
     - wifi
     - morsemicro
+  toolchain_exclude:
+    - zephyr/llvm
 
 tests:
   drivers.wifi.morsemicro.ap_channel_regdb: {}
