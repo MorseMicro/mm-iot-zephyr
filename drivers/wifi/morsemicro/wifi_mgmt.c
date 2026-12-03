@@ -20,6 +20,7 @@ LOG_MODULE_DECLARE(LOG_MODULE_NAME, CONFIG_WIFI_LOG_LEVEL);
 #include "morsemicro_mgmt.h"
 #endif /* defined(CONFIG_WIFI_MORSEMICRO_UNPATCHED_WORKAROUNDS) */
 #include "mmwlan.h"
+#include "mmwlan_stats.h"
 #include "mmutils.h"
 
 #define RSN_PARSE_ERR -2
@@ -382,6 +383,71 @@ static int morsemicro_mgmt_get_version(const struct device *dev, struct wifi_ver
 	params->fw_version = dev_data->version.morse_fw_version;
 	return 0;
 }
+
+#if defined(CONFIG_NET_STATISTICS_WIFI)
+static struct morsemicro_vif_data *morsemicro_dev_vif(const struct device *dev)
+{
+	struct morsemicro_data *dev_data = dev->data;
+
+#if defined(CONFIG_WIFI_MORSEMICRO_AP_MODE)
+	/* The STA and AP net devices share driver data, select the VIF by device */
+	if (dev_data->ap.iface && net_if_get_device(dev_data->ap.iface) == dev) {
+		return &dev_data->ap;
+	}
+#endif /* defined(CONFIG_WIFI_MORSEMICRO_AP_MODE) */
+
+	return &dev_data->sta;
+}
+
+static int morsemicro_mgmt_get_stats(const struct device *dev, struct net_stats_wifi *stats)
+{
+	struct morsemicro_data *dev_data = dev->data;
+	struct morsemicro_vif_data *vif_data = morsemicro_dev_vif(dev);
+	struct mmwlan_stats_umac_data umac;
+	k_spinlock_key_t key;
+
+	key = k_spin_lock(&vif_data->stats_lock);
+	*stats = vif_data->stats;
+	k_spin_unlock(&vif_data->stats_lock, key);
+
+	if (dev_data->mmwlan_state != MMWLAN_INITIALIZED ||
+	    mmwlan_get_umac_stats(&umac) != MMWLAN_SUCCESS) {
+		/* Datapath counters are still valid without the UMAC view */
+		return 0;
+	}
+
+	/* UMAC counters are chip-wide, so they are reported on every VIF.
+	 * Frames dropped for lack of queue space or buffers are overruns.
+	 */
+	stats->overrun_count +=
+		umac.datapath_txq_frames_dropped + umac.datapath_rxq_frames_dropped +
+		umac.datapath_driver_tx_skbq_timeout + umac.datapath_driver_rx_alloc_failures;
+	/* TX frames whose delivery status never came back from the chip */
+	stats->errors.tx += umac.datapath_driver_tx_pending_status_timeout;
+	/* RX frames discarded as malformed or failing decryption/replay checks */
+	stats->errors.rx += umac.datapath_driver_rx_read_failures + umac.datapath_rx_ccmp_failures;
+
+	return 0;
+}
+
+static int morsemicro_mgmt_reset_stats(const struct device *dev)
+{
+	struct morsemicro_data *dev_data = dev->data;
+	struct morsemicro_vif_data *vif_data = morsemicro_dev_vif(dev);
+	k_spinlock_key_t key;
+
+	key = k_spin_lock(&vif_data->stats_lock);
+	memset(&vif_data->stats, 0, sizeof(vif_data->stats));
+	k_spin_unlock(&vif_data->stats_lock, key);
+
+	/* Also clears the UMAC counters reported on the other VIF */
+	if (dev_data->mmwlan_state == MMWLAN_INITIALIZED) {
+		return mmwlan_err_to_errno(mmwlan_clear_umac_stats());
+	}
+
+	return 0;
+}
+#endif /* defined(CONFIG_NET_STATISTICS_WIFI) */
 
 static int morsemicro_mgmt_reg_domain(const struct device *dev, struct wifi_reg_domain *domain)
 {
@@ -880,6 +946,10 @@ const struct wifi_mgmt_ops morsemicro_wifi_mgmt_ops = {
 	.iface_status = morsemicro_mgmt_iface_status,
 	.get_version = morsemicro_mgmt_get_version,
 	.reg_domain = morsemicro_mgmt_reg_domain,
+#if defined(CONFIG_NET_STATISTICS_WIFI)
+	.get_stats = morsemicro_mgmt_get_stats,
+	.reset_stats = morsemicro_mgmt_reset_stats,
+#endif /* defined(CONFIG_NET_STATISTICS_WIFI) */
 #if defined(CONFIG_WIFI_MORSEMICRO_AP_MODE)
 	.ap_enable = morsemicro_mgmt_ap_enable,
 	.ap_disable = morsemicro_mgmt_ap_disable,

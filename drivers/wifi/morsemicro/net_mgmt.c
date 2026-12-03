@@ -30,34 +30,110 @@ static const uint8_t morsemicro_bcf_regions[] = {
 
 static const size_t bcf_regions_len = sizeof(morsemicro_bcf_regions);
 
+#if defined(CONFIG_NET_STATISTICS_WIFI)
+/* Count a frame handed to or received from the chip. @p frame starts with the Ethernet header. */
+static void mmnetif_stats_frame(struct morsemicro_vif_data *vif_data, bool tx, uint8_t *frame,
+				size_t len)
+{
+	struct net_eth_addr *dst = (struct net_eth_addr *)frame;
+	struct net_stats_wifi *stats = &vif_data->stats;
+	struct net_stats_pkts *cast;
+	k_spinlock_key_t key;
+
+	if (net_eth_is_addr_broadcast(dst)) {
+		cast = &stats->broadcast;
+	} else if (net_eth_is_addr_multicast(dst)) {
+		cast = &stats->multicast;
+	} else {
+		cast = &stats->unicast;
+	}
+
+	key = k_spin_lock(&vif_data->stats_lock);
+	if (tx) {
+		stats->pkts.tx++;
+		stats->bytes.sent += len;
+		cast->tx++;
+	} else {
+		stats->pkts.rx++;
+		stats->bytes.received += len;
+		cast->rx++;
+	}
+	k_spin_unlock(&vif_data->stats_lock, key);
+}
+
+static void mmnetif_stats_error(struct morsemicro_vif_data *vif_data, bool tx)
+{
+	k_spinlock_key_t key = k_spin_lock(&vif_data->stats_lock);
+
+	if (tx) {
+		vif_data->stats.errors.tx++;
+	} else {
+		vif_data->stats.errors.rx++;
+	}
+	k_spin_unlock(&vif_data->stats_lock, key);
+}
+
+static void mmnetif_stats_overrun(struct morsemicro_vif_data *vif_data)
+{
+	k_spinlock_key_t key = k_spin_lock(&vif_data->stats_lock);
+
+	vif_data->stats.overrun_count++;
+	k_spin_unlock(&vif_data->stats_lock, key);
+}
+#else
+static inline void mmnetif_stats_frame(struct morsemicro_vif_data *vif_data, bool tx,
+				       uint8_t *frame, size_t len)
+{
+}
+
+static inline void mmnetif_stats_error(struct morsemicro_vif_data *vif_data, bool tx)
+{
+}
+
+static inline void mmnetif_stats_overrun(struct morsemicro_vif_data *vif_data)
+{
+}
+#endif /* defined(CONFIG_NET_STATISTICS_WIFI) */
+
 static int mmnetif_vif_tx(struct morsemicro_vif_data *vif_data, struct net_pkt *pkt)
 {
 	const int pkt_len = net_pkt_get_len(pkt);
 	struct mmwlan_tx_metadata metadata = MMWLAN_TX_METADATA_INIT;
 	struct mmpkt *tx_pkt;
 	struct mmpktview *pkt_view;
+	struct net_eth_addr dst = {0};
 	uint8_t *pkt_data;
 	int ret;
 	enum mmwlan_status status;
 
 	status = mmwlan_tx_wait_until_ready(MMWLAN_TX_DEFAULT_TIMEOUT_MS);
 	if (status != MMWLAN_SUCCESS) {
+		mmnetif_stats_overrun(vif_data);
 		return mmwlan_err_to_errno(status);
 	}
 
 	tx_pkt = mmwlan_alloc_mmpkt_for_tx(pkt_len, MMWLAN_TX_DEFAULT_QOS_TID);
 	if (tx_pkt == NULL) {
+		mmnetif_stats_overrun(vif_data);
 		return -ENOMEM;
 	}
 
 	pkt_view = mmpkt_open(tx_pkt);
 	pkt_data = mmpkt_append(pkt_view, pkt_len);
 	ret = net_pkt_read(pkt, pkt_data, pkt_len);
+	if (ret == 0 && pkt_len < sizeof(dst)) {
+		ret = -EINVAL;
+	}
+	if (ret == 0) {
+		/* mmwlan owns the buffer once queued, so keep the destination for the stats */
+		memcpy(&dst, pkt_data, sizeof(dst));
+	}
 	mmpkt_close(&pkt_view);
 
 	if (ret < 0) {
 		LOG_ERR("Failed to read packet buffer");
 		mmpkt_release(tx_pkt);
+		mmnetif_stats_error(vif_data, true);
 		return ret;
 	}
 
@@ -66,9 +142,11 @@ static int mmnetif_vif_tx(struct morsemicro_vif_data *vif_data, struct net_pkt *
 	status = mmwlan_tx_pkt(tx_pkt, &metadata);
 	if (status != MMWLAN_SUCCESS) {
 		LOG_ERR("Failed to send packet - %d", status);
+		mmnetif_stats_error(vif_data, true);
 		return mmwlan_err_to_errno(status);
 	}
 
+	mmnetif_stats_frame(vif_data, true, dst.addr, pkt_len);
 	LOG_DBG("Packet sent");
 
 	return 0;
@@ -111,21 +189,33 @@ static void mmnetif_rx(struct mmpkt *mmpkt, const struct mmwlan_rx_metadata *met
 	pkt_data = mmpkt_get_data_start(pkt_view);
 	pkt_len = mmpkt_get_data_length(pkt_view);
 
+	if (pkt_len < sizeof(struct net_eth_addr)) {
+		LOG_ERR("Runt frame (%u bytes)", pkt_len);
+		mmnetif_stats_error(vif_data, false);
+		goto done;
+	}
+
 	pkt = net_pkt_rx_alloc_with_buffer(vif_data->iface, pkt_len, AF_UNSPEC, 0, K_MSEC(200));
 	if (!pkt) {
 		LOG_ERR("Failed to allocate packet buffer");
+		mmnetif_stats_overrun(vif_data);
 		goto done;
 	}
 
 	if (net_pkt_write(pkt, pkt_data, pkt_len) < 0) {
 		LOG_ERR("Failed to write packet data");
 		net_pkt_unref(pkt);
+		mmnetif_stats_error(vif_data, false);
 		goto done;
 	}
+
+	/* Count before handing off, the frame data stays valid until mmpkt_release() */
+	mmnetif_stats_frame(vif_data, false, pkt_data, pkt_len);
 
 	if (net_recv_data(vif_data->iface, pkt) < 0) {
 		LOG_ERR("Failed to propagate packet");
 		net_pkt_unref(pkt);
+		mmnetif_stats_error(vif_data, false);
 		goto done;
 	}
 

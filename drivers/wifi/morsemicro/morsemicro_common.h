@@ -12,6 +12,7 @@
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/drivers/spi.h>
 #include <zephyr/net/conn_mgr/connectivity_wifi_mgmt.h>
+#include <zephyr/net/net_stats.h>
 #include <zephyr/net/wifi_mgmt.h>
 #include <zephyr/pm/device.h>
 
@@ -65,6 +66,12 @@ struct morsemicro_vif_data {
 	 */
 	uint8_t s1g_bw_mhz;
 #endif
+
+#if defined(CONFIG_NET_STATISTICS_WIFI)
+	/* Traffic counters for this VIF, updated from the TX and RX datapaths */
+	struct k_spinlock stats_lock;
+	struct net_stats_wifi stats;
+#endif /* defined(CONFIG_NET_STATISTICS_WIFI) */
 };
 
 enum mmwlan_state {
