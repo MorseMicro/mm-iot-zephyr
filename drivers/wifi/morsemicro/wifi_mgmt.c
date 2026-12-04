@@ -282,6 +282,17 @@ static int morsemicro_mgmt_disconnect(const struct device *dev)
 	return ret;
 }
 
+static uint16_t morsemicro_vif_channel(enum mmwlan_vif vif)
+{
+	struct mmwlan_vif_channel_info info;
+
+	if (mmwlan_get_vif_channel_info(vif, &info) != MMWLAN_SUCCESS) {
+		LOG_WRN("Could not get channel info");
+		return 0;
+	}
+	return info.s1g_chan_num;
+}
+
 static int morsemicro_mgmt_iface_status(const struct device *dev, struct wifi_iface_status *status)
 {
 	struct morsemicro_data *dev_data = dev->data;
@@ -321,9 +332,10 @@ static int morsemicro_mgmt_iface_status(const struct device *dev, struct wifi_if
 				LOG_ERR("Could not get AP BSSID");
 			}
 
-			/* Currently no simple way to get this information from the mmwlan APIs. */
-			status->channel = 0;
-			status->beacon_interval = 0;
+			status->channel = morsemicro_vif_channel(MMWLAN_VIF_AP);
+			status->beacon_interval = ap_args->beacon_interval_tus
+							  ? ap_args->beacon_interval_tus
+							  : MMWLAN_DEFAULT_AP_BEACON_INTERVAL_TUS;
 		}
 
 		return 0;
@@ -360,10 +372,8 @@ static int morsemicro_mgmt_iface_status(const struct device *dev, struct wifi_if
 		if (mmwlan_get_bssid(status->bssid) != MMWLAN_SUCCESS) {
 			LOG_ERR("Could not get AP BSSID");
 		}
-		status->link_mode = WIFI_LINK_MODE_UNKNOWN;
-
-		/* Currently no simple way to get this information from the mmwlan APIs. */
-		status->channel = 0;
+		status->channel = morsemicro_vif_channel(MMWLAN_VIF_STA);
+		/* No mmwlan API exposes the beacon interval of the connected AP */
 		status->beacon_interval = 0;
 	}
 
