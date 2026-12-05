@@ -51,6 +51,21 @@ config WIFI_MORSEMICRO_IF_AUTO_START
 	bool "Wi-Fi interface auto start on boot"
 	default y
 
+config WIFI_MORSEMICRO_MAX_TX_POWER_DBM
+	int "Maximum TX power override (dBm)"
+	default 30
+	range 1 30
+	help
+	  Limit the maximum TX power (EIRP, in dBm) used by the Morse Micro chip.
+	  The power used on each channel is the lowest of this value, the
+	  regulatory database limit for the channel and the limits in the BCF,
+	  so this option can only reduce the TX power, never increase it.
+	  The limit is applied whenever the chip switches channel (scanning or
+	  connecting). The default of 30 dBm matches the driver's upper limit,
+	  in which case no override is applied.
+	  0 dBm is not supported, as the underlying mmwlan API treats a value of
+	  0 as disabling the override.
+
 config WIFI_MORSEMICRO_POWERSAVE
 	bool
 	default y
