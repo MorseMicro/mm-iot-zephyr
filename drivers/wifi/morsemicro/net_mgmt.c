@@ -200,6 +200,13 @@ int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data
 	}
 
 	mmwlan_init();
+#if CONFIG_WIFI_MORSEMICRO_MAX_TX_POWER_DBM < 30
+	/* Override is reset by mmwlan_init(), so must be reapplied on every start */
+	status = mmwlan_override_max_tx_power(CONFIG_WIFI_MORSEMICRO_MAX_TX_POWER_DBM);
+	if (status != MMWLAN_SUCCESS) {
+		LOG_WRN("Failed to override max TX power (%d)", status);
+	}
+#endif
 	mmwlan_set_channel_list(channel_list);
 	dev_data->channel_list = channel_list;
 	dev_data->country_code = country_code;
