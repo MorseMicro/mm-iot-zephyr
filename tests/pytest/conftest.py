@@ -5,10 +5,12 @@ import os
 import re
 import time
 import warnings
+from pathlib import Path
 
 import pytest
 
 from twister_harness import DeviceAdapter, Shell
+from twister_harness.helpers.config_reader import ConfigReader
 
 from paced_shell import PacedShell
 
@@ -29,6 +31,18 @@ def dut_supported_regions(dut: DeviceAdapter) -> tuple[str, ...] | None:
 @pytest.fixture
 def shell(shell: Shell) -> PacedShell:
     return PacedShell(shell._device, shell.prompt, shell.base_timeout)
+
+
+@pytest.fixture(scope="session")
+def kconfig(dut: DeviceAdapter) -> ConfigReader:
+    build_dir = dut.device_config.app_build_dir or dut.device_config.build_dir
+    return ConfigReader(Path(build_dir) / "zephyr" / ".config")
+
+
+@pytest.fixture(scope="session")
+def wifi_band(kconfig: ConfigReader) -> str | None:
+    # the driver reports the band only with its Zephyr patches applied
+    return "Sub-1GHz" if kconfig.read_bool("CONFIG_WIFI_MORSEMICRO_PATCHED", False) else None
 
 
 @pytest.fixture(autouse=True)
@@ -124,6 +138,17 @@ def _wait_for_dhcpv4(shell: Shell, iface: int, timeout: float = 30.0) -> str:
                 return m.group(1)
         time.sleep(1.0)
     raise TimeoutError("no DHCPv4 lease within timeout")
+
+
+def _wait_for_disconnect(shell: Shell, iface: int, timeout: float = 10.0) -> None:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        out = shell.exec_command(f"wifi status -i {iface}")
+        if any(re.search(r"State: (DISCONNECTED|INACTIVE)", line) for line in out):
+            return
+        time.sleep(1.0)
+    pytest.fail(f"wifi status did not report DISCONNECTED or INACTIVE within {timeout}s "
+                "of disconnect")
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ import time
 
 import pytest
 
+from conftest import _wait_for_disconnect
 from twister_harness import DeviceAdapter, Shell
 
 
@@ -15,6 +16,9 @@ _ZPERF_PORT = 5001
 _ZPERF_DURATION_S = 5
 
 _DNS_RESULT_RE = re.compile(r"^dns:\s+(\d|[0-9a-f]+:)", re.IGNORECASE)
+
+# Captures the band from a "wifi scan" row: "Num | SSID (len) | Chan (Band) | ..."
+_SCAN_ROW_BAND_RE = re.compile(r"^\s*\d+\s*\|[^|]*\|\s*\d+\s*\(\s*([^)]*?)\s*\)\s*\|")
 
 pytestmark = pytest.mark.usefixtures("wifi_set_region")
 
@@ -43,8 +47,9 @@ def test_connect_rejects_unsupported_security(dut: DeviceAdapter, shell: Shell, 
         f"expected a WPA2-PSK connect attempt to be rejected: {lines!r}"
 
 
-def test_scan(dut: DeviceAdapter, shell: Shell, wifi_iface: int):
-    shell.exec_command(f"wifi scan -i {wifi_iface}")
+def _scan_and_check(dut: DeviceAdapter, shell: Shell, iface: int, ap_ssid: str | None,
+                    band: str | None):
+    shell.exec_command(f"wifi scan -i {iface}")
     lines = dut.readlines_until(
         regex=r"Scan request done|Scan request failed", timeout=30.0
     )
@@ -52,10 +57,17 @@ def test_scan(dut: DeviceAdapter, shell: Shell, wifi_iface: int):
     assert not failures, f"scan reported failure: {failures[0]!r}"
     assert any("Scan request done" in line for line in lines), "scan did not complete"
 
-    ap_ssid = os.environ.get("HALOW_TEST_SSID")
     if ap_ssid:
         assert any(ap_ssid in line for line in lines), \
             f"AP '{ap_ssid}' not found in scan results"
+
+    if band:
+        bands = [m.group(1) for l in lines if (m := _SCAN_ROW_BAND_RE.search(l))]
+        assert band in bands, f"no scan result reported as {band}: {bands!r}"
+
+
+def test_scan(dut: DeviceAdapter, shell: Shell, wifi_iface: int, wifi_band: str | None):
+    _scan_and_check(dut, shell, wifi_iface, os.environ.get("HALOW_TEST_SSID"), wifi_band)
 
 
 def test_connect(dut: DeviceAdapter, shell: Shell, wifi_disconnect, wifi_iface: int,
@@ -65,38 +77,37 @@ def test_connect(dut: DeviceAdapter, shell: Shell, wifi_disconnect, wifi_iface: 
     assert any("Connected" in line for line in lines), "wifi did not connect"
 
 
+_STATUS_FIELD_RE = re.compile(r"^([A-Z][A-Za-z ]*?)\s*:\s*(.*?)\s*$")
+_RSSI_MIN = -100
+
+
 def test_iface_status_fields(shell: Shell, wifi_connected: str, wifi_iface: int,
-                             ap_ssid: str, ap_psk: str):
+                             ap_ssid: str, ap_psk: str, wifi_band: str | None):
     out = shell.exec_command(f"wifi status -i {wifi_iface}")
-    assert any(f"SSID: {ap_ssid}" in line for line in out), \
-        f"unexpected SSID in status: {out!r}"
+    status = dict(m.groups() for line in out if (m := _STATUS_FIELD_RE.match(line.strip())))
 
-    expected_security = "WPA3-SAE-HNP" if ap_psk else "OPEN"
-    assert any(line.strip().startswith("Security:") and expected_security in line
-               for line in out), f"unexpected security in status: {out!r}"
+    expected = {
+        "State": "COMPLETED",
+        "Interface Mode": "STATION",
+        "SSID": ap_ssid,
+        "Security": "WPA3-SAE-HNP" if ap_psk else "OPEN",
+        "MFP": "Required" if ap_psk else "Disable",
+    }
+    if wifi_band:
+        expected["Band"] = wifi_band
+    wrong = {k: status.get(k) for k, v in expected.items() if status.get(k) != v}
+    assert not wrong, f"status fields {wrong!r} differ from {expected!r}: {out!r}"
 
-    assert any(line.strip().startswith("MFP:") for line in out), \
-        f"no MFP line in status: {out!r}"
-    assert any(line.strip().startswith("RSSI:") for line in out), \
-        f"no RSSI line in status: {out!r}"
+    assert "RSSI" in status, f"no RSSI line in status: {out!r}"
+    rssi = int(status["RSSI"])
+    assert _RSSI_MIN <= rssi < 0, f"RSSI {rssi} outside {_RSSI_MIN}..-1"
 
-    bssid_re = re.compile(r"BSSID:\s*([0-9a-f:]{17})", re.IGNORECASE)
-    bssid = next((m.group(1) for l in out if (m := bssid_re.search(l))), None)
-    assert bssid and bssid != "00:00:00:00:00:00", \
-        f"no valid BSSID in status: {out!r}"
-
-
-def _wait_for_disconnect(shell: Shell, iface: int, timeout: float = 10.0) -> None:
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        out = shell.exec_command(f"wifi status -i {iface}")
-        if any("State: INACTIVE" in line for line in out):
-            return
-        time.sleep(1.0)
-    pytest.fail(f"wifi status did not report INACTIVE within {timeout}s of disconnect")
+    # mmwlan can't report the AP's channel or link mode
+    missing = [k for k in ("BSSID", "Channel", "Link Mode") if k not in status]
+    assert not missing, f"no {', '.join(missing)} line in status: {out!r}"
+    assert status["BSSID"].upper() != "00:00:00:00:00:00", f"BSSID not reported: {out!r}"
 
 
 def test_disconnect_event(shell: Shell, wifi_connected: str, wifi_iface: int):
     shell.exec_command(f"wifi disconnect -i {wifi_iface}")
     _wait_for_disconnect(shell, wifi_iface)
-
