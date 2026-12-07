@@ -10,6 +10,8 @@ import pytest
 
 from twister_harness import DeviceAdapter, Shell
 
+from paced_shell import PacedShell
+
 
 @pytest.fixture
 def dut_supported_regions(dut: DeviceAdapter) -> tuple[str, ...] | None:
@@ -24,12 +26,18 @@ def dut_supported_regions(dut: DeviceAdapter) -> tuple[str, ...] | None:
     return regions
 
 
+@pytest.fixture
+def shell(shell: Shell) -> PacedShell:
+    return PacedShell(shell._device, shell.prompt, shell.base_timeout)
+
+
 @pytest.fixture(autouse=True)
-def reboot_before_test(dut: DeviceAdapter, shell: Shell) -> None:
+def reboot_before_test(dut: DeviceAdapter, shell: PacedShell) -> None:
     # dut/shell are session-scoped (pytest_dut_scope in testcase.yaml); reboot
     # instead of re-flashing to give each test a clean boot.
     dut.clear_buffer()
-    dut.write(b"kernel reboot cold\n")
+    shell.write(b"kernel reboot cold\n")
+    dut.readlines_until(regex=r"\*\*\* Booting Zephyr", timeout=30.0)
     if not shell.wait_for_prompt():
         pytest.fail("Prompt not found after reboot")
     time.sleep(0.5)  # more boot log can land after the first prompt
