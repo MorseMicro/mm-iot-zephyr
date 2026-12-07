@@ -111,3 +111,20 @@ def test_iface_status_fields(shell: Shell, wifi_connected: str, wifi_iface: int,
 def test_disconnect_event(shell: Shell, wifi_connected: str, wifi_iface: int):
     shell.exec_command(f"wifi disconnect -i {wifi_iface}")
     _wait_for_disconnect(shell, wifi_iface)
+
+
+_PING_STATS_RE = re.compile(r"(\d+) packets transmitted, (\d+) received")
+_PING_COUNT = 5
+
+
+def test_ping(dut: DeviceAdapter, shell: Shell, wifi_iface: int, gateway_ip: str):
+    # net ping holds the shell's input until it finishes
+    dut.clear_buffer()
+    shell.write(f"net ping -I {wifi_iface} -c {_PING_COUNT} {gateway_ip}\n".encode())
+    lines = dut.readlines_until(regex=r"packets transmitted", timeout=_PING_COUNT + 15.0)
+    sent, recv = next((int(m.group(1)), int(m.group(2)))
+                      for line in lines if (m := _PING_STATS_RE.search(line)))
+
+    assert sent == _PING_COUNT, f"expected {_PING_COUNT} requests sent, got {sent}"
+    # Allow one loss to RF
+    assert recv >= sent - 1, f"only {recv}/{sent} replies from {gateway_ip}"
