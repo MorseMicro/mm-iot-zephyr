@@ -3,12 +3,13 @@
 
 import os
 import re
-import subprocess
+import socket
+import threading
 import time
 
 import pytest
 
-from conftest import _wait_for_disconnect
+from conftest import _wait_for_disconnect, skip_if_not_built
 from twister_harness import DeviceAdapter, Shell
 
 
@@ -128,3 +129,177 @@ def test_ping(dut: DeviceAdapter, shell: Shell, wifi_iface: int, gateway_ip: str
     assert sent == _PING_COUNT, f"expected {_PING_COUNT} requests sent, got {sent}"
     # Allow one loss to RF
     assert recv >= sent - 1, f"only {recv}/{sent} replies from {gateway_ip}"
+
+
+_ACCEPT_PORT = 5002
+_ACCEPT_CYCLES = 10
+# Allowance for allocator noise; a leaked socket descriptor is several hundred bytes
+_ACCEPT_HEAP_TOLERANCE = 256
+
+_HEAP_ALLOCATED_RE = re.compile(r"^allocated:\s+(\d+)")
+_TEST_CMD_RE = r"halow_test: (?:{})|command not found"
+
+
+def _heap_allocated(shell: Shell) -> int:
+    out = skip_if_not_built(shell.exec_command("kernel heap"), "kernel heap")
+    for line in out:
+        m = _HEAP_ALLOCATED_RE.search(line.strip())
+        if m:
+            return int(m.group(1))
+    pytest.fail(f"no heap statistics in output: {out!r}")
+
+
+def _test_cmd(dut: DeviceAdapter, shell: Shell, command: str, until: str,
+              timeout: float) -> list[str]:
+    # the helpers block the shell until they finish, so read their output as it comes
+    shell.write(f"halow_test {command}\n".encode())
+    lines = dut.readlines_until(regex=_TEST_CMD_RE.format(until), timeout=timeout)
+    return skip_if_not_built(lines, "halow_test")
+
+
+def _accept_cycles(dut: DeviceAdapter, shell: Shell, ip: str, cycles: int) -> None:
+    shell.write(f"halow_test accept {_ACCEPT_PORT} {cycles}\n".encode())
+    for i in range(cycles):
+        lines = skip_if_not_built(
+            dut.readlines_until(regex=_TEST_CMD_RE.format("listening|error"), timeout=10.0),
+            "halow_test")
+        if not any("halow_test: listening" in line for line in lines):
+            pytest.fail(f"DUT did not start listening for cycle {i}: {lines!r}")
+        try:
+            with socket.create_connection((ip, _ACCEPT_PORT), timeout=10.0):
+                pass
+        except OSError as e:
+            pytest.fail(f"host could not connect to DUT at {ip}:{_ACCEPT_PORT} ({e}); the "
+                        "host running pytest must be able to reach the DUT on the AP's network")
+        lines = dut.readlines_until(regex=r"halow_test: (accepted \d+|error)", timeout=20.0)
+        if not any(f"halow_test: accepted {i}" in line for line in lines):
+            pytest.fail(f"DUT did not accept connection {i}: {lines!r}")
+    dut.readlines_until(regex=r"halow_test: done", timeout=10.0)
+
+
+def test_accept_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_connected: str):
+    # Warm up once so one-off allocations don't count as a leak.
+    _accept_cycles(dut, shell, wifi_connected, 1)
+    time.sleep(1.0)
+    baseline = _heap_allocated(shell)
+
+    _accept_cycles(dut, shell, wifi_connected, _ACCEPT_CYCLES)
+    time.sleep(1.0)
+    growth = _heap_allocated(shell) - baseline
+
+    assert growth < _ACCEPT_HEAP_TOLERANCE, \
+        f"heap grew by {growth} bytes over {_ACCEPT_CYCLES} accepted connections"
+
+
+_SNTP_CYCLES = 10
+_SNTP_TIMEOUT_MS = 3000
+_SNTP_HEAP_TOLERANCE = 256
+
+_SNTP_RE = re.compile(r"halow_test: sntp (?:time (\d+)|error (-?\d+))")
+
+
+@pytest.fixture
+def sntp_server(wifi_connected: str) -> str:
+    server = os.environ.get("IPV4")
+    if not server:
+        pytest.skip("IPV4 not set")
+    return server
+
+
+def _sntp_queries(dut: DeviceAdapter, shell: Shell, server: str, count: int) -> None:
+    start = int(time.time())
+    lines = _test_cmd(dut, shell, f"sntp {server} {_SNTP_TIMEOUT_MS} {count}", "done",
+                      count * (_SNTP_TIMEOUT_MS / 1000 + 2.0) + 10.0)
+    end = int(time.time()) + 1
+    results = [m for line in lines if (m := _SNTP_RE.search(line))]
+    if len(results) != count:
+        pytest.fail(f"expected {count} SNTP results from the DUT: {lines!r}")
+
+    errors = [int(m.group(2)) for m in results if m.group(2)]
+    assert not errors, f"SNTP queries to {server} failed: {errors}"
+    wrong = [int(m.group(1)) for m in results if not start <= int(m.group(1)) <= end]
+    assert not wrong, f"SNTP replies gave times outside {start}..{end}: {wrong}"
+
+
+def test_sntp_query_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, sntp_server: str):
+    # Warm up once so one-off allocations don't count as a leak. The sleeps let late
+    # replies reach their closed sockets.
+    _sntp_queries(dut, shell, sntp_server, 1)
+    time.sleep(1.0)
+    baseline = _heap_allocated(shell)
+
+    _sntp_queries(dut, shell, sntp_server, _SNTP_CYCLES)
+    time.sleep(1.0)
+    growth = _heap_allocated(shell) - baseline
+
+    assert growth < _SNTP_HEAP_TOLERANCE, \
+        f"heap grew by {growth} bytes over {_SNTP_CYCLES} SNTP queries"
+
+
+_CYCLE_PORT = 5003
+_SOCKET_CYCLES = 10
+_SOCKET_HEAP_TOLERANCE = 256
+
+
+def _host_ip_towards(ip: str) -> str:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect((ip, _CYCLE_PORT))
+        return s.getsockname()[0]
+
+
+@pytest.fixture
+def tcp_peer(wifi_connected: str):
+    """Accept and close the DUT's TCP connections on the host, and give the host's address."""
+    host_ip = _host_ip_towards(wifi_connected)
+    server = socket.create_server(("", _CYCLE_PORT))
+    server.settimeout(0.5)
+    stop = threading.Event()
+
+    def serve():
+        while not stop.is_set():
+            try:
+                conn, _ = server.accept()
+            except TimeoutError:
+                continue
+            conn.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    yield host_ip
+    stop.set()
+    thread.join()
+    server.close()
+
+
+def _socket_cycles(dut: DeviceAdapter, shell: Shell, args: str, count: int) -> None:
+    lines = _test_cmd(dut, shell, f"cycle {args} {count}", r"done|cycle \d+ error|bad address",
+                      count * 12.0 + 10.0)
+    errors = [line for line in lines if "error" in line or "bad address" in line]
+    assert not errors, f"'halow_test cycle {args}' failed: {errors!r}"
+
+
+def _check_socket_cycles_do_not_leak_heap(dut: DeviceAdapter, shell: Shell, args: str) -> None:
+    # Warm up once so one-off allocations don't count as a leak.
+    _socket_cycles(dut, shell, args, 1)
+    time.sleep(1.0)
+    baseline = _heap_allocated(shell)
+
+    _socket_cycles(dut, shell, args, _SOCKET_CYCLES)
+    time.sleep(1.0)
+    growth = _heap_allocated(shell) - baseline
+
+    assert growth < _SOCKET_HEAP_TOLERANCE, \
+        f"heap grew by {growth} bytes over {_SOCKET_CYCLES} '{args}' cycles"
+
+
+def test_tcp_connect_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, tcp_peer: str):
+    _check_socket_cycles_do_not_leak_heap(dut, shell, f"tcp {tcp_peer} {_CYCLE_PORT}")
+
+
+def test_udp_send_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_connected: str):
+    host_ip = _host_ip_towards(wifi_connected)
+    _check_socket_cycles_do_not_leak_heap(dut, shell, f"udp {host_ip} {_CYCLE_PORT}")
+
+
+def test_listen_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_connected: str):
+    _check_socket_cycles_do_not_leak_heap(dut, shell, f"listen {_CYCLE_PORT}")

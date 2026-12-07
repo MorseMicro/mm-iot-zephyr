@@ -58,6 +58,12 @@ def reboot_before_test(dut: DeviceAdapter, shell: PacedShell) -> None:
     dut.clear_buffer()
 
 
+def skip_if_not_built(lines: list[str], what: str) -> list[str]:
+    if any("command not found" in line for line in lines):
+        pytest.skip(f"{what} not built")
+    return lines
+
+
 _IFACE_HEADER_RE = re.compile(r"^Interface\s+\S+\s+\(\S+\)\s+\((.*)\)\s+\[(\d+)\]")
 _DEVICE_RE = re.compile(r"^Device\s*:\s*(\S+)")
 

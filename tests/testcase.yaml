@@ -14,7 +14,7 @@ tests:
     harness_config: &base_harness_config
       # flash once per session; conftest.py reboots between tests instead
       pytest_dut_scope: session
-    timeout: 180
+    timeout: 360
     integration_platforms:
       - mm6108_ekh05
       - mm8108_ekh05
