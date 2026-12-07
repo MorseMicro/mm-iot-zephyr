@@ -73,21 +73,53 @@ def wifi_disconnect(shell: Shell, wifi_iface: int):
     shell.exec_command(f"wifi disconnect -i {wifi_iface}")
 
 
+@pytest.fixture(scope="session")
+def wifi_country_code() -> str:
+    country = os.environ.get("HALOW_TEST_COUNTRY")
+    if not country:
+        pytest.skip("HALOW_TEST_COUNTRY not set")
+    return country
+
+
+_REG_DOMAIN_RE = re.compile(r"Wi-Fi Regulatory domain is:\s*(\S+)")
+REGION_TIMEOUT_S = 15.0
+
+
 @pytest.fixture
-def wifi_region_au(shell: Shell, wifi_iface: int) -> None:
-    # no region is compiled in; test_reg_domain.py manages regions itself
-    shell.exec_command(f"wifi reg_domain -i {wifi_iface} AU")
+def get_region(shell: Shell, wifi_iface: int):
+    def _get() -> str:
+        out = shell.exec_command(f"wifi reg_domain -i {wifi_iface}")
+        m = _REG_DOMAIN_RE.search("\n".join(out))
+        assert m, f"could not parse `wifi reg_domain` output: {out!r}"
+        return m.group(1)
+    return _get
 
 
-def _wait_for_dhcpv4(shell: Shell, timeout: float = 30.0) -> str:
+@pytest.fixture
+def set_region(shell: Shell, wifi_iface: int, get_region):
+    def _set(country: str) -> list[str]:
+        if get_region() == country:
+            return []
+        return shell.exec_command(f"wifi reg_domain -i {wifi_iface} {country}",
+                                  timeout=REGION_TIMEOUT_S)
+    return _set
+
+
+@pytest.fixture
+def wifi_set_region(set_region, wifi_country_code: str) -> None:
+    # no region is compiled in, so the chip stays down until one is set
+    set_region(wifi_country_code)
+
+
+_IPV4_ADDR_RE = re.compile(r"^\s*((?:\d{1,3}\.){3}\d{1,3})/\S+ (?:DHCP|manual|overridable)\b")
+
+
+def _wait_for_dhcpv4(shell: Shell, iface: int, timeout: float = 30.0) -> str:
     deadline = time.time() + timeout
-    ip_re = re.compile(r"(?<![\d.])((?:\d{1,3}\.){3}\d{1,3})(?![\d.])")
     while time.time() < deadline:
-        out = shell.exec_command("net iface")
+        out = shell.exec_command(f"net iface {iface}")
         for line in out:
-            if "IPv4" not in line and "address" not in line.lower():
-                continue
-            m = ip_re.search(line)
+            m = _IPV4_ADDR_RE.match(line)
             if m and m.group(1) != "0.0.0.0":
                 return m.group(1)
         time.sleep(1.0)
@@ -95,15 +127,23 @@ def _wait_for_dhcpv4(shell: Shell, timeout: float = 30.0) -> str:
 
 
 @pytest.fixture
-def wifi_connected(dut: DeviceAdapter, shell: Shell, wifi_disconnect, wifi_iface: int,
-                   ap_ssid: str, ap_psk: str, ap_key_mgmt: str, ap_mfp: str) -> str:
-    shell.exec_command(
-        f"wifi connect -i {wifi_iface} -s {ap_ssid} -p {ap_psk} -k {ap_key_mgmt} -w {ap_mfp}"
-    )
-    lines = dut.readlines_until(regex=r"Connected|Connection request failed", timeout=30.0)
-    if not any("Connected" in line for line in lines):
-        pytest.fail("wifi did not connect")
-    return _wait_for_dhcpv4(shell)
+def wifi_connect(dut: DeviceAdapter, shell: Shell, wifi_disconnect, wifi_iface: int,
+                 ap_ssid: str, ap_psk: str, ap_key_mgmt: str, ap_mfp: str):
+    def connect() -> str:
+        shell.exec_command(
+            f"wifi connect -i {wifi_iface} -s {ap_ssid} -p {ap_psk} -k {ap_key_mgmt} -w {ap_mfp}"
+        )
+        lines = dut.readlines_until(regex=r"Connected|Connection request failed", timeout=30.0)
+        if not any("Connected" in line for line in lines):
+            pytest.fail("wifi did not connect")
+        return _wait_for_dhcpv4(shell, wifi_iface)
+
+    return connect
+
+
+@pytest.fixture
+def wifi_connected(wifi_connect) -> str:
+    return wifi_connect()
 
 
 @pytest.fixture

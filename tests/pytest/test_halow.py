@@ -16,8 +16,7 @@ _ZPERF_DURATION_S = 5
 
 _DNS_RESULT_RE = re.compile(r"^dns:\s+(\d|[0-9a-f]+:)", re.IGNORECASE)
 
-# no region is compiled in, so set one before the chip does anything
-pytestmark = pytest.mark.usefixtures("wifi_region_au")
+pytestmark = pytest.mark.usefixtures("wifi_set_region")
 
 
 def test_iface_present(shell: Shell):
