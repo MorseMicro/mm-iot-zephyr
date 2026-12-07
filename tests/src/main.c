@@ -264,6 +264,26 @@ static int cmd_sntp(const struct shell *sh, size_t argc, char **argv)
 	return 0;
 }
 
+static int cmd_resolve(const struct shell *sh, size_t argc, char **argv)
+{
+	ARG_UNUSED(argc);
+
+	struct zsock_addrinfo hints = {.ai_family = NET_AF_INET};
+	struct zsock_addrinfo *res = NULL;
+	char buf[NET_IPV4_ADDR_LEN];
+	int ret = zsock_getaddrinfo(argv[1], NULL, &hints, &res);
+
+	if (ret != 0) {
+		shell_error(sh, "halow_test: error %d", ret);
+		return ret;
+	}
+
+	shell_print(sh, "halow_test: resolved %s",
+		    net_addr_ntop(NET_AF_INET, &net_sin(res->ai_addr)->sin_addr, buf, sizeof(buf)));
+	zsock_freeaddrinfo(res);
+	return 0;
+}
+
 SHELL_STATIC_SUBCMD_SET_CREATE(
 	halow_test_cycle_cmds,
 	SHELL_CMD_ARG(listen, NULL,
@@ -292,6 +312,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
 		      "Query an SNTP server <count> times.\n"
 		      "Usage: sntp <server> <timeout_ms> <count>",
 		      cmd_sntp, 4, 0),
+	SHELL_CMD_ARG(resolve, NULL, "Look up the IPv4 address of <name>", cmd_resolve, 2, 0),
 	SHELL_SUBCMD_SET_END);
 
 SHELL_CMD_REGISTER(halow_test, &halow_test_cmds, "HaLow driver test helpers", NULL);

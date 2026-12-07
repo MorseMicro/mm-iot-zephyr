@@ -1,6 +1,7 @@
 # Copyright 2026 Morse Micro
 # SPDX-License-Identifier: Apache-2.0
 
+import ipaddress
 import os
 import re
 import socket
@@ -15,8 +16,6 @@ from twister_harness import DeviceAdapter, Shell
 
 _ZPERF_PORT = 5001
 _ZPERF_DURATION_S = 5
-
-_DNS_RESULT_RE = re.compile(r"^dns:\s+(\d|[0-9a-f]+:)", re.IGNORECASE)
 
 # Captures the band from a "wifi scan" row: "Num | SSID (len) | Chan (Band) | ..."
 _SCAN_ROW_BAND_RE = re.compile(r"^\s*\d+\s*\|[^|]*\|\s*\d+\s*\(\s*([^)]*?)\s*\)\s*\|")
@@ -303,3 +302,106 @@ def test_udp_send_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_conn
 
 def test_listen_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_connected: str):
     _check_socket_cycles_do_not_leak_heap(dut, shell, f"listen {_CYCLE_PORT}")
+
+
+_RESOLVE_RE = re.compile(r"halow_test: (?:resolved (\S+)|error (-?\d+))")
+_RESOLVE_TIMEOUT_S = 15.0
+# CONFIG_NET_SOCKETS_DNS_TIMEOUT, left at its default in tests/prj.conf
+_DNS_TIMEOUT_S = 2.0
+_DNS_TIMEOUT_MARGIN_S = 3.0
+_UNKNOWN_NAME = "no-such-host.invalid"
+# DNS_EAI_NONAME, DNS_EAI_FAIL, or DNS_EAI_CANCELED when the query times out,
+# as it does when the server refuses the name: Zephyr drops REFUSED replies
+_DNS_NO_NAME = (-2, -4, -101)
+
+
+@pytest.fixture(scope="session")
+def dns_resolver(kconfig) -> None:
+    if not kconfig.read_bool("CONFIG_DNS_RESOLVER", False):
+        pytest.skip("DNS resolver not built")
+
+
+@pytest.fixture(scope="session")
+def dns_name(dns_resolver) -> str:
+    name = os.environ.get("HALOW_TEST_DNS_NAME") or os.environ.get("MFU_HOST")
+    if not name:
+        pytest.skip("neither HALOW_TEST_DNS_NAME nor MFU_HOST set")
+    return name
+
+
+def _resolve(dut: DeviceAdapter, shell: Shell, name: str) -> tuple:
+    lines = _test_cmd(dut, shell, f"resolve {name}", "resolved|error", _RESOLVE_TIMEOUT_S)
+    for line in lines:
+        m = _RESOLVE_RE.search(line)
+        if m:
+            return m.group(1), int(m.group(2)) if m.group(2) else None
+    pytest.fail(f"no resolve result for {name}: {lines!r}")
+
+
+def test_resolve_numeric_address(dut: DeviceAdapter, shell: Shell):
+    addr, err = _resolve(dut, shell, "192.0.2.1")
+    assert addr == "192.0.2.1", f"numeric address not passed through (error {err})"
+
+
+def test_resolve_name(dut: DeviceAdapter, shell: Shell, wifi_connected: str, dns_name: str):
+    addr, err = _resolve(dut, shell, dns_name)
+    assert addr is not None, \
+        f"could not resolve {dns_name} (error {err}); set HALOW_TEST_DNS_NAME to a name the " \
+        "AP's DNS server can resolve"
+    ipaddress.IPv4Address(addr)
+
+
+def test_resolve_unknown_name(dut: DeviceAdapter, shell: Shell, wifi_connected: str,
+                              dns_resolver):
+    start = time.monotonic()
+    addr, err = _resolve(dut, shell, _UNKNOWN_NAME)
+    elapsed = time.monotonic() - start
+    assert addr is None, f"{_UNKNOWN_NAME} resolved to {addr}"
+    assert err in _DNS_NO_NAME, f"expected no such name or a timeout, got error {err}"
+    assert elapsed < _DNS_TIMEOUT_S + _DNS_TIMEOUT_MARGIN_S, \
+        f"lookup took {elapsed:.1f} s, DNS timeout is {_DNS_TIMEOUT_S} s"
+
+
+# "net dns" prints one server per line: "<addr>:<port>[ via <iface>][ (<source>)]"
+_DNS_SERVER_RE = re.compile(r"^\s*((?:\d{1,3}\.){3}\d{1,3}):\d+(?: via \S+)?(?: \((\w+)\))?\s*$")
+
+
+def _dns_servers(shell: Shell) -> list[tuple[str, str | None]]:
+    out = skip_if_not_built(shell.exec_command("net dns"), "net shell")
+    return [(m.group(1), m.group(2)) for line in out if (m := _DNS_SERVER_RE.match(line))]
+
+
+def test_dns_servers_from_lease(dut: DeviceAdapter, shell: Shell, wifi_connected: str,
+                                dns_name: str):
+    servers = _dns_servers(shell)
+    assert servers, "resolver has no DNS servers after connecting"
+    not_lease = [addr for addr, source in servers if source != "DHCP"]
+    assert not not_lease, f"resolver has servers not from the DHCP lease: {not_lease}"
+
+    addr, err = _resolve(dut, shell, dns_name)
+    assert addr is not None, f"servers {servers} are listed but did not answer (error {err})"
+
+    expected = os.environ.get("HALOW_TEST_DNS_SERVERS")
+    if expected:
+        assert sorted(addr for addr, _ in servers) == sorted(expected.split(",")), \
+            f"resolver has {servers}, HALOW_TEST_DNS_SERVERS is {expected}"
+
+
+def test_dns_servers_after_reconnect(dut: DeviceAdapter, shell: Shell, wifi_connect,
+                                     wifi_iface: int, dns_name: str):
+    wifi_connect()
+    before = _dns_servers(shell)
+    assert before, "resolver has no DNS servers after connecting"
+
+    shell.exec_command(f"wifi disconnect -i {wifi_iface}")
+    _wait_for_disconnect(shell, wifi_iface)
+    deadline = time.time() + 5.0
+    while (left := _dns_servers(shell)) and time.time() < deadline:
+        time.sleep(0.5)
+    assert not left, f"resolver still has {left} after disconnecting"
+
+    wifi_connect()
+    after = _dns_servers(shell)
+    assert sorted(after) == sorted(before), f"resolver had {before}, after reconnecting {after}"
+    addr, err = _resolve(dut, shell, dns_name)
+    assert addr is not None, f"could not resolve {dns_name} after reconnecting (error {err})"

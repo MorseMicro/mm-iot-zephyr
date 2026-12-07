@@ -189,11 +189,6 @@ def gateway_ip(shell: Shell, wifi_connected: str) -> str:
 
 
 @pytest.fixture(scope="session")
-def dns_query_name() -> str:
-    return os.environ.get("HALOW_TEST_DNS_NAME") or "morsemicro.com"
-
-
-@pytest.fixture(scope="session")
 def ap_ssid() -> str:
     ssid = os.environ.get("HALOW_TEST_SSID")
     if not ssid:
