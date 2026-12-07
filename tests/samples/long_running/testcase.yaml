@@ -1,0 +1,28 @@
+# Copyright 2026 Morse Micro
+# SPDX-License-Identifier: Apache-2.0
+
+tests:
+  sample.long_running.pytest:
+    harness: pytest
+    harness_config:
+      pytest_root:
+        - pytest
+    timeout: 300
+    platform_allow:
+      - mm6108_ekh05
+      - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
+    integration_platforms:
+      - mm6108_ekh05
+      - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
+    extra_configs:
+      - CONFIG_WIFI_SSID="${AP_SSID}"
+      - CONFIG_WIFI_PSK="${AP_PSK}"
+      - CONFIG_TCP_SERVER_IP="${IPV4}"
+      - CONFIG_WIFI_MORSEMICRO_REGION="${COUNTRY_CODE}"
+      - CONFIG_TEST_DURATION=60000
+    tags:
+      - wifi
+      - halow
+      - samples
