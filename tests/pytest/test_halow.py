@@ -70,6 +70,30 @@ def test_scan(dut: DeviceAdapter, shell: Shell, wifi_iface: int, wifi_band: str 
     _scan_and_check(dut, shell, wifi_iface, os.environ.get("HALOW_TEST_SSID"), wifi_band)
 
 
+_SCAN_CYCLES = 100
+_SCAN_HEAP_TOLERANCE = 256
+
+
+@pytest.mark.stress
+def test_scan_repeatedly_does_not_leak_heap(dut: DeviceAdapter, shell: Shell, wifi_iface: int,
+                                            ap_ssid: str, wifi_band: str | None, run_cycles,
+                                            record_testsuite_property):
+    # Warm up once so one-off allocations don't count as a leak.
+    _scan_and_check(dut, shell, wifi_iface, ap_ssid, wifi_band)
+    baseline = _heap_allocated(shell)
+
+    failure = run_cycles("scan", _SCAN_CYCLES,
+                         lambda: _scan_and_check(dut, shell, wifi_iface, ap_ssid, wifi_band))
+
+    growth = _heap_allocated(shell) - baseline
+    record_testsuite_property("heap_growth_bytes", growth)
+    problems = [failure] if failure else []
+    if growth >= _SCAN_HEAP_TOLERANCE:
+        problems.append(f"heap grew by {growth} bytes over {_SCAN_CYCLES} scans")
+    if problems:
+        pytest.fail("; ".join(problems))
+
+
 def test_connect(dut: DeviceAdapter, shell: Shell, wifi_disconnect, wifi_iface: int,
                  ap_ssid: str, ap_psk: str):
     shell.exec_command(f"wifi connect -i {wifi_iface} -s {ap_ssid} -p {ap_psk} -k 3 -w 2")
@@ -111,6 +135,33 @@ def test_iface_status_fields(shell: Shell, wifi_connected: str, wifi_iface: int,
 def test_disconnect_event(shell: Shell, wifi_connected: str, wifi_iface: int):
     shell.exec_command(f"wifi disconnect -i {wifi_iface}")
     _wait_for_disconnect(shell, wifi_iface)
+
+
+_CONNECT_CYCLES = 100
+_CONNECT_HEAP_TOLERANCE = 256
+
+
+@pytest.mark.stress
+def test_connect_repeatedly_does_not_leak_heap(shell: Shell, wifi_connect, wifi_iface: int,
+                                               run_cycles, record_testsuite_property):
+    def cycle():
+        wifi_connect()
+        shell.exec_command(f"wifi disconnect -i {wifi_iface}")
+        _wait_for_disconnect(shell, wifi_iface)
+
+    # Warm up once so one-off allocations don't count as a leak.
+    cycle()
+    baseline = _heap_allocated(shell)
+
+    failure = run_cycles("connect", _CONNECT_CYCLES, cycle)
+
+    growth = _heap_allocated(shell) - baseline
+    record_testsuite_property("heap_growth_bytes", growth)
+    problems = [failure] if failure else []
+    if growth >= _CONNECT_HEAP_TOLERANCE:
+        problems.append(f"heap grew by {growth} bytes over {_CONNECT_CYCLES} connects")
+    if problems:
+        pytest.fail("; ".join(problems))
 
 
 _PING_STATS_RE = re.compile(r"(\d+) packets transmitted, (\d+) received")

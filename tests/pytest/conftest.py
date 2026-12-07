@@ -1,6 +1,7 @@
 # Copyright 2026 Morse Micro
 # SPDX-License-Identifier: Apache-2.0
 
+import logging
 import os
 import re
 import time
@@ -10,9 +11,16 @@ from pathlib import Path
 import pytest
 
 from twister_harness import DeviceAdapter, Shell
+from twister_harness.exceptions import TwisterHarnessTimeoutException
 from twister_harness.helpers.config_reader import ConfigReader
 
 from paced_shell import PacedShell
+
+logger = logging.getLogger(__name__)
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "stress: repeated-cycle test too slow for the quick suite")
 
 
 @pytest.fixture
@@ -85,6 +93,29 @@ def wifi_iface(shell: Shell) -> int:
         return indices[0]
 
     pytest.fail(f"no morse wifi interface found among `net iface` WiFi indices {indices}")
+
+
+@pytest.fixture
+def run_cycles(record_testsuite_property):
+    """Run cycle() count times, past failures, and report the totals in the JUnit properties."""
+    def run(name: str, count: int, cycle) -> str | None:
+        failures = []
+        for i in range(1, count + 1):
+            try:
+                cycle()
+            except (AssertionError, TimeoutError, TwisterHarnessTimeoutException,
+                    pytest.fail.Exception) as e:
+                logger.warning("%s %d/%d failed: %s", name, i, count, e)
+                failures.append((i, e))
+
+        record_testsuite_property(f"{name}_iterations", count)
+        record_testsuite_property(f"{name}_failures", len(failures))
+        if not failures:
+            return None
+        return (f"{len(failures)}/{count} {name} cycles failed; first at {failures[0][0]}: "
+                f"{failures[0][1]}")
+
+    return run
 
 
 @pytest.fixture

@@ -14,6 +14,9 @@ tests:
     harness_config: &base_harness_config
       # flash once per session; conftest.py reboots between tests instead
       pytest_dut_scope: session
+      pytest_args:
+        - -m
+        - not stress
     timeout: 360
     integration_platforms:
       - mm6108_ekh05
@@ -67,6 +70,22 @@ tests:
     platform_allow: *xiao_fgh100mhaamd_platforms
     extra_args:
       - SHIELD=xiao_fgh100mhaamd
+
+  # Repeated-cycle tests, kept out of the suites above to keep those quick.
+  # Skip them with twister --exclude-tag stress.
+  net.wifi.halow.pytest.stress:
+    <<: *base_halow_pytest
+    harness_config:
+      <<: *base_harness_config
+      pytest_args:
+        - -m
+        - stress
+    timeout: 1800
+    tags:
+      - wifi
+      - net
+      - halow
+      - stress
 
   # --- Build-only compile matrix ---------------------------------------
   # No DUT required. Confirms every board/PM-variant/Kconfig combination
