@@ -26,7 +26,8 @@ LOG_MODULE_REGISTER(long_runnning, LOG_LEVEL_INF);
 BUILD_ASSERT(strcmp(CONFIG_WIFI_MORSEMICRO_REGION, "00") != 0,
 	     "Non interactive samples need CONFIG_WIFI_MORSEMICRO_REGION set to function");
 
-#define PAYLOAD_SIZE CONFIG_PAYLOAD_SIZE
+#define PAYLOAD_SIZE   CONFIG_PAYLOAD_SIZE
+#define CLOSE_FLUSH_MS 2000
 
 static inline void fill_buffer_with_pattern(uint8_t *buffer, size_t buffer_size,
 					    const uint8_t *pattern, size_t pattern_size)
@@ -106,6 +107,8 @@ int main(void)
 	if (rc) {
 		LOG_ERR("Failed to close socket: %d, errno: %d (%s)", rc, errno, strerror(errno));
 	}
+
+	k_sleep(K_MSEC(CLOSE_FLUSH_MS));
 
 	rc = wifi_disconnect_blocking();
 	if (rc) {
