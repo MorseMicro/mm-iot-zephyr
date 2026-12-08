@@ -1,0 +1,29 @@
+name: Create OSP item in Jira
+on:
+  pull_request_target:
+    types: [opened, ready_for_review]
+  issues:
+    types: [opened]
+permissions: {}
+jobs:
+  notify:
+    if: github.event_name == 'issues' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send to Jira
+        env:
+          JIRA_URL: ${{ secrets.JIRA_OSP_WEBHOOK_URL }}
+          JIRA_TOKEN: ${{ secrets.JIRA_OSP_WEBHOOK_TOKEN }}
+          KIND: ${{ github.event_name == 'issues' && 'issue' || 'PR' }}
+          TITLE: ${{ github.event.pull_request.title || github.event.issue.title }}
+          URL: ${{ github.event.pull_request.html_url || github.event.issue.html_url }}
+          AUTHOR: ${{ github.event.pull_request.user.login || github.event.issue.user.login }}
+          REPO: ${{ github.repository }}
+        run: |
+          jq -n --arg kind "$KIND" --arg title "$TITLE" --arg url "$URL" \
+                --arg author "$AUTHOR" --arg repo "$REPO" \
+                '{kind:$kind,title:$title,url:$url,author:$author,repo:$repo}' |
+          curl -sSf -X POST -H 'Content-Type: application/json' \
+               -H "X-Automation-Webhook-Token: $JIRA_TOKEN" \
+               --data @- "$JIRA_URL"
