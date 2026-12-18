@@ -16,6 +16,7 @@
 	compatible = "morsemicro,mm8108-ekh05";
 
 	chosen {
+		zephyr,system-timer = &lptim1;
 		zephyr,console = &lpuart1;
 		zephyr,shell-uart = &lpuart1;
 
@@ -143,7 +144,7 @@
 	status = "okay";
 };
 
-stm32_lp_tick_source: &lptim1 {
+&lptim1 {
 	clocks = <&rcc STM32_CLOCK_BUS_APB3 0x00000800>,
 		<&rcc STM32_SRC_LSE LPTIM1_SEL(3)>;
 	status = "okay";
@@ -183,6 +184,8 @@ stm32_lp_tick_source: &lptim1 {
 		spi-cpha; /* CPHA=1 */
 		spi-hold-cs;
 		spi-max-frequency = <DT_FREQ_M(1)>;
+		reset-event;
+		req-ll-only;
 		reset-assert-duration-ms = <6>;
 	};
 };
@@ -226,6 +229,15 @@ stm32_lp_tick_source: &lptim1 {
 };
 
 &iwdg {
+	status = "okay";
+};
+
+&adc4_common {
+	st,adc-prescaler = <4>;
+	status = "okay";
+};
+
+&adc4 {
 	status = "okay";
 };
 

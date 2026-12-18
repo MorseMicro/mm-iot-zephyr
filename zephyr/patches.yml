@@ -1,6 +1,6 @@
 patches:
   - path: zephyr/0001-PATCH-MARKER-DO-NOT-UPSTREAM.patch
-    sha256sum: b94b55d56ac38a69fca2ec6e80f324e9fe3b94e0738904e515c1b0ec0c6e05f4
+    sha256sum: 2c4deb58b7b894207627d2a05ca6cdd57a32cdc659576f8aaa272a0f86ec91de
     module: zephyr
     author: Michael McCandless
     email: michael.mccandless@morsemicro.com
@@ -9,18 +9,8 @@ patches:
     comments: |
       KConfig marker for indicating the patch was applied with CONFIG_WIFI_MORSEMICRO_PATCHED
 
-  - path: zephyr/0002-wifi-Add-S1GHz-Bands-and-Bandwidths.patch
-    sha256sum: 53ac390feb26f9b50bb68217bed008fbb79576e593279f01f172a4bdb68cd6e1
-    module: zephyr
-    author: Chetan Mistry
-    email: chetan.mistry@morsemicro.com
-    date: 2026-08-18
-    upstreamable: true
-    comments: |
-      Adds S1G bands and band frequencies to enum
-
-  - path: zephyr/0003-wifi-plumb-in-wifi_connect_req_params.patch
-    sha256sum: cac2c0284d9e865131908a7cb97efe1845c24d3b32cfc4718326def61a01bc69
+  - path: zephyr/0002-wifi-plumb-in-wifi_connect_req_params.patch
+    sha256sum: 0699de49baa702085b60ae1c3b814654bd1c9f3db836431b0b34f4e5aff42b17
     module: zephyr
     author: Michael McCandless
     email: michael.mccandless@morsemicro.com
