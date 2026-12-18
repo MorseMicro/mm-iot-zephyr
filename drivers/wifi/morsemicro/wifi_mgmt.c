@@ -134,8 +134,8 @@ static void scan_complete_callback(enum mmwlan_scan_state state, void *arg)
 	dev_data->sta.scan_cb(dev_data->sta.iface, status, NULL);
 }
 
-static int morsemicro_mgmt_scan(const struct device *dev, struct wifi_scan_params *params,
-				scan_result_cb_t cb)
+static int morsemicro_mgmt_scan(const struct device *dev, struct net_if *iface,
+				struct wifi_scan_params *params, scan_result_cb_t cb)
 {
 	struct morsemicro_data *dev_data = dev->data;
 
@@ -162,7 +162,8 @@ static int morsemicro_mgmt_scan(const struct device *dev, struct wifi_scan_param
 	return 0;
 }
 
-static int morsemicro_mgmt_connect(const struct device *dev, struct wifi_connect_req_params *params)
+static int morsemicro_mgmt_connect(const struct device *dev, struct net_if *iface,
+				   struct wifi_connect_req_params *params)
 {
 	struct morsemicro_data *dev_data = dev->data;
 	struct mmwlan_sta_args *sta_args = &dev_data->sta.sta_args;
@@ -255,7 +256,7 @@ void morsemicro_connect_timeout_handler(struct k_work *work)
 	wifi_mgmt_raise_connect_result_event(sta->iface, WIFI_STATUS_CONN_TIMEOUT);
 }
 
-static int morsemicro_mgmt_disconnect(const struct device *dev)
+static int morsemicro_mgmt_disconnect(const struct device *dev, struct net_if *iface)
 {
 	struct morsemicro_data *dev_data = dev->data;
 	enum mmwlan_status status;
@@ -294,7 +295,8 @@ static uint16_t morsemicro_vif_channel(enum mmwlan_vif vif)
 	return info.s1g_chan_num;
 }
 
-static int morsemicro_mgmt_iface_status(const struct device *dev, struct wifi_iface_status *status)
+static int morsemicro_mgmt_iface_status(const struct device *dev, struct net_if *iface,
+					struct wifi_iface_status *status)
 {
 	struct morsemicro_data *dev_data = dev->data;
 
@@ -381,7 +383,8 @@ static int morsemicro_mgmt_iface_status(const struct device *dev, struct wifi_if
 	return 0;
 }
 
-static int morsemicro_mgmt_get_version(const struct device *dev, struct wifi_version *params)
+static int morsemicro_mgmt_get_version(const struct device *dev, struct net_if *iface,
+				       struct wifi_version *params)
 {
 	struct morsemicro_data *dev_data = dev->data;
 
@@ -409,7 +412,8 @@ static struct morsemicro_vif_data *morsemicro_dev_vif(const struct device *dev)
 	return &dev_data->sta;
 }
 
-static int morsemicro_mgmt_get_stats(const struct device *dev, struct net_stats_wifi *stats)
+static int morsemicro_mgmt_get_stats(const struct device *dev, struct net_if *iface,
+				     struct net_stats_wifi *stats)
 {
 	struct morsemicro_data *dev_data = dev->data;
 	struct morsemicro_vif_data *vif_data = morsemicro_dev_vif(dev);
@@ -440,7 +444,7 @@ static int morsemicro_mgmt_get_stats(const struct device *dev, struct net_stats_
 	return 0;
 }
 
-static int morsemicro_mgmt_reset_stats(const struct device *dev)
+static int morsemicro_mgmt_reset_stats(const struct device *dev, struct net_if *iface)
 {
 	struct morsemicro_data *dev_data = dev->data;
 	struct morsemicro_vif_data *vif_data = morsemicro_dev_vif(dev);
@@ -459,7 +463,8 @@ static int morsemicro_mgmt_reset_stats(const struct device *dev)
 }
 #endif /* defined(CONFIG_NET_STATISTICS_WIFI) */
 
-static int morsemicro_mgmt_reg_domain(const struct device *dev, struct wifi_reg_domain *domain)
+static int morsemicro_mgmt_reg_domain(const struct device *dev, struct net_if *iface,
+				      struct wifi_reg_domain *domain)
 {
 	struct morsemicro_data *dev_data = dev->data;
 
@@ -748,7 +753,7 @@ static void morsemicro_ap_sta_status_cb(const struct mmwlan_ap_sta_status *sta_s
 	}
 }
 
-static int morsemicro_mgmt_ap_enable(const struct device *dev,
+static int morsemicro_mgmt_ap_enable(const struct device *dev, struct net_if *iface,
 				     struct wifi_connect_req_params *params)
 {
 	struct morsemicro_data *dev_data = dev->data;
@@ -881,7 +886,7 @@ static int morsemicro_mgmt_ap_enable(const struct device *dev,
 	return 0;
 }
 
-static int morsemicro_mgmt_ap_disable(const struct device *dev)
+static int morsemicro_mgmt_ap_disable(const struct device *dev, struct net_if *iface)
 {
 	struct morsemicro_data *dev_data = dev->data;
 	enum mmwlan_status status;
@@ -901,7 +906,7 @@ static int morsemicro_mgmt_ap_disable(const struct device *dev)
 	return 0;
 }
 
-static int morsemicro_mgmt_ap_config_params(const struct device *dev,
+static int morsemicro_mgmt_ap_config_params(const struct device *dev, struct net_if *iface,
 					    struct wifi_ap_config_params *params)
 {
 	struct morsemicro_data *dev_data = dev->data;
