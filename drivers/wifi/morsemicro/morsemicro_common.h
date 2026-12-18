@@ -234,8 +234,8 @@ static inline int mmwlan_err_to_errno(enum mmwlan_status status)
 #define MORSEMICRO_SPI_BUS_CONFIG(inst)                                                            \
 	{                                                                                          \
 		.spi = SPI_DT_SPEC_INST_GET(inst,                                                  \
-					    (SPI_LOCK_ON | SPI_OP_MODE_MASTER | SPI_TRANSFER_MSB | \
-					     SPI_WORD_SET(SPI_FRAME_BITS))),                       \
+					    (SPI_LOCK_ON | SPI_OP_MODE_CONTROLLER |                \
+					     SPI_TRANSFER_MSB | SPI_WORD_SET(SPI_FRAME_BITS))),    \
 		.spi_irq = GPIO_DT_SPEC_INST_GET(inst, spi_irq_gpios),                             \
 	}
 
