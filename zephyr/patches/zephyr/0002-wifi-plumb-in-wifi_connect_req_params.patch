@@ -1,7 +1,7 @@
-From 42a1474f9e4f62d4b1218157b6ae00467a75153b Mon Sep 17 00:00:00 2001
+From e21f21556b744d8f22566feff6815ce7155553d5 Mon Sep 17 00:00:00 2001
 From: Michael McCandless <michael.mccandless@morsemicro.com>
 Date: Wed, 5 Aug 2026 11:00:52 +0000
-Subject: [PATCH 3/3] wifi: plumb in wifi_connect_req_params
+Subject: [PATCH 2/2] wifi: plumb in wifi_connect_req_params
 
 Additions are the minimal changes needed to enable bringing up an
 802.11ah Wi-Fi HaLow AP using net_mgmt wifi.
@@ -21,12 +21,12 @@ Signed-off-by: Michael McCandless <michael.mccandless@morsemicro.com>
  3 files changed, 51 insertions(+), 8 deletions(-)
 
 diff --git a/include/zephyr/net/wifi_utils.h b/include/zephyr/net/wifi_utils.h
-index 511d2033532..01ae88b81ba 100644
+index fc6be0baa54..bd53259e9c7 100644
 --- a/include/zephyr/net/wifi_utils.h
 +++ b/include/zephyr/net/wifi_utils.h
-@@ -149,6 +149,16 @@ bool wifi_utils_validate_chan_5g(uint16_t chan);
+@@ -200,6 +200,16 @@ uint16_t wifi_utils_chan_to_freq(enum wifi_frequency_bands band, uint16_t chan);
   */
- bool wifi_utils_validate_chan_6g(uint16_t chan);
+ uint16_t wifi_utils_freq_to_chan(uint16_t freq);
  
 +/**
 + * @brief Validate a channel against the Sub 1 GHz band.
@@ -42,10 +42,10 @@ index 511d2033532..01ae88b81ba 100644
   * @}
   */
 diff --git a/subsys/net/l2/wifi/wifi_shell.c b/subsys/net/l2/wifi/wifi_shell.c
-index a194979cb6a..0749d2b7cfb 100644
+index 8e00b0574cd..74025da1260 100644
 --- a/subsys/net/l2/wifi/wifi_shell.c
 +++ b/subsys/net/l2/wifi/wifi_shell.c
-@@ -676,7 +676,8 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+@@ -972,7 +972,8 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
  	const uint8_t all_bands[] = {
  		WIFI_FREQ_BAND_2_4_GHZ,
  		WIFI_FREQ_BAND_5_GHZ,
@@ -55,7 +55,7 @@ index a194979cb6a..0749d2b7cfb 100644
  	};
  	bool found = false;
  	char bands_str[MAX_BANDS_STR_LEN] = {0};
-@@ -764,17 +765,20 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+@@ -1066,17 +1067,20 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
  		case 'b':
  			if (iface_mode == WIFI_MODE_INFRA ||
  			    iface_mode == WIFI_MODE_AP) {
@@ -81,7 +81,7 @@ index a194979cb6a..0749d2b7cfb 100644
  					/* Allow default value when connecting */
  					if (iface_mode == WIFI_MODE_INFRA) {
  						params->band = WIFI_FREQ_BAND_UNKNOWN;
-@@ -833,6 +837,18 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
+@@ -1135,6 +1139,18 @@ static int __wifi_args_to_params(const struct shell *sh, size_t argc, char *argv
  				case 3:
  					params->bandwidth = WIFI_FREQ_BANDWIDTH_80MHZ;
  					break;
@@ -100,27 +100,27 @@ index a194979cb6a..0749d2b7cfb 100644
  				default:
  					PR_ERROR("Invalid bandwidth: %d\n", atoi(state->optarg));
  					return -EINVAL;
-@@ -4435,7 +4451,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
+@@ -5560,7 +5576,7 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
  				 "-w --ieee-80211w=<MFP> (optional: needs security type to "
  				 "be specified)\n"
  				 "0:Disable, 1:Optional, 2:Required\n"
--				 "-b --band=<band> (2 -2.6GHz, 5 - 5Ghz, 6 - 6GHz)\n"
-+				 "-b --band=<band> (2 - 2.6GHz, 5 - 5Ghz, 6 - 6GHz, S - Sub 1GHz)\n"
+-				 "-b --band=<band> (2 - 2.4GHz, 5 - 5Ghz, 6 - 6GHz)\n"
++				 "-b --band=<band> (2 - 2.4GHz, 5 - 5Ghz, 6 - 6GHz, S - Sub 1GHz)\n"
  				 "-m --bssid=<BSSID>\n"
  				 "-g --ignore-broadcast-ssid=<type>. Hide SSID in AP mode.\n"
  				 "0: disabled (default)\n"
-@@ -4443,7 +4459,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
+@@ -5568,7 +5584,8 @@ SHELL_STATIC_SUBCMD_SET_CREATE(
  				 "request for broadcast SSID\n"
  				 "2: clear SSID (ASCII 0), but keep the original length "
  				 "and ignore probe requests for broadcast SSID\n"
 -				 "[-B, --bandwidth=<bandwidth>]: 1:20MHz, 2:40MHz, 3:80MHz\n"
-+				 "[-B, --bandwidth=<bandwidth>]: 1:20MHz, 2:40MHz, 3:80MHz, 4:1MHz,"
++				 "[-B, --bandwidth=<bandwidth>]: 1:20MHz, 2:40MHz, 3:80MHz, 4:1MHz, "
 +				 "5:2MHz, 6:4MHz, 7:8MHz\n"
  				 "[-K, --key1-pwd for eap phase1 or --key2-pwd for eap phase2]:\n"
  				 "Private key passwd for enterprise mode. Default is no password "
  				 "for private key\n"
 diff --git a/subsys/net/l2/wifi/wifi_utils.c b/subsys/net/l2/wifi/wifi_utils.c
-index 95522e26ca8..2724342bc2c 100644
+index c1a713763cf..e217d6e8033 100644
 --- a/subsys/net/l2/wifi/wifi_utils.c
 +++ b/subsys/net/l2/wifi/wifi_utils.c
 @@ -79,6 +79,19 @@ bool wifi_utils_validate_chan_6g(uint16_t chan)
@@ -154,5 +154,5 @@ index 95522e26ca8..2724342bc2c 100644
  		NET_ERR("Unknown band: %d", band);
  		break;
 -- 
-2.55.0
+2.53.0
 
