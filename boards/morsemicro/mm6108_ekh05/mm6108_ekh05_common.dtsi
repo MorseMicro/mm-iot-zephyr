@@ -142,6 +142,27 @@
 
 &gpioe {
 	status = "okay";
+
+	/* Hold the HaLow transceiver in reset when its driver is not enabled.
+	 * Otherwise the floating line releases it from reset, leaving the chip
+	 * powered and awake. The driver reconfigures the pin through
+	 * resetn-gpios when enabled.
+	 */
+	halow_reset_hog {
+		gpio-hog;
+		gpios = <0 GPIO_ACTIVE_LOW>;
+		output-high;
+	};
+
+	/* Hold the camera header (H13) in power-down when the camera is not
+	 * enabled. The camera driver reconfigures the pin through
+	 * powerdown-gpios when enabled.
+	 */
+	cam_pwdn_hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
 };
 
 &lptim1 {

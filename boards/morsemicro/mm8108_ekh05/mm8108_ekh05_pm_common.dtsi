@@ -36,14 +36,6 @@
     };
 };
 
-&gpioe {
-	cam_pwdn_hog {
-		gpio-hog;
-		gpios = <3 GPIO_ACTIVE_HIGH>;
-		output-high;
-	};
-};
-
 &hci_spi {
 	status = "disabled";
 };
