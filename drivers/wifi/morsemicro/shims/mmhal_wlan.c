@@ -102,7 +102,8 @@ void mmhal_wlan_deinit(void)
 		cfg->bus_ops->release();
 	}
 
-	if ((ret = gpio_pin_set_dt(gpio_dt, 0)) < 0) {
+	/* Hold the transceiver in reset while the driver is stopped */
+	if ((ret = gpio_pin_set_dt(gpio_dt, 1)) < 0) {
 		LOG_ERR("Unhandled exception %d in %s\n", ret, __func__);
 	}
 }

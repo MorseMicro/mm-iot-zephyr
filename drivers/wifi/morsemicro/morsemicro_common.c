@@ -60,7 +60,11 @@ int morsemicro_init(const struct device *dev)
 		LOG_ERR("%s: device %s is not ready", dev->name, cfg->resetn.port->name);
 		return -ENODEV;
 	}
-	gpio_pin_configure_dt(&cfg->resetn, GPIO_OUTPUT_INACTIVE);
+	/* Hold the transceiver in reset until mmwlan_boot() releases it through
+	 * mmhal_wlan_hard_reset(). The boot is skipped without a valid region,
+	 * which would otherwise leave the chip powered and idling indefinitely.
+	 */
+	gpio_pin_configure_dt(&cfg->resetn, GPIO_OUTPUT_ACTIVE);
 
 #if defined(CONFIG_WIFI_MORSEMICRO_POWERSAVE)
 
@@ -68,7 +72,8 @@ int morsemicro_init(const struct device *dev)
 		LOG_ERR("%s: device %s is not ready", dev->name, cfg->wakeup.port->name);
 		return -ENODEV;
 	}
-	gpio_pin_configure_dt(&cfg->wakeup, GPIO_OUTPUT_ACTIVE);
+	/* morselib asserts the wake pin itself when power save is initialised */
+	gpio_pin_configure_dt(&cfg->wakeup, GPIO_OUTPUT_INACTIVE);
 
 	if (!gpio_is_ready_dt(&cfg->busy)) {
 		LOG_ERR("%s: device %s is not ready", dev->name, cfg->busy.port->name);
