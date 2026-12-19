@@ -266,6 +266,19 @@ static int bcf_reg_dne(const char *country_code)
 	return -EINVAL;
 }
 
+int morsemicro_region_validate(const char *country_code)
+{
+	if (bcf_reg_dne(country_code)) {
+		LOG_ERR("Region %s missing radio configuration parameters in BCF", country_code);
+		return -EINVAL;
+	}
+	if (mmwlan_lookup_regulatory_domain(get_regulatory_db(), country_code) == NULL) {
+		LOG_ERR("Region %s missing Wi-Fi channel definitions in mmregdb", country_code);
+		return -ENOENT;
+	}
+	return 0;
+}
+
 int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data,
 			  const char *country_code)
 {
@@ -273,21 +286,17 @@ int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data
 	const struct mmwlan_s1g_channel_list *channel_list;
 	struct mmwlan_boot_args boot_args = MMWLAN_BOOT_ARGS_INIT;
 	struct mmwlan_sta_args init_args = MMWLAN_STA_ARGS_INIT;
+	int ret;
 #if defined(CONFIG_WIFI_MORSEMICRO_AP_MODE)
 	struct mmwlan_ap_args ap_init_args = MMWLAN_AP_ARGS_INIT;
 #endif
 
-	if (bcf_reg_dne(country_code)) {
-		LOG_ERR("Region %s missing radio configuration parameters in BCF", country_code);
+	ret = morsemicro_region_validate(country_code);
+	if (ret < 0) {
 		dev_data->channel_list = NULL;
-		return -EINVAL;
+		return ret;
 	}
-
 	channel_list = mmwlan_lookup_regulatory_domain(get_regulatory_db(), country_code);
-	if (channel_list == NULL) {
-		LOG_ERR("Region %s missing Wi-Fi channel definitions in mmregdb", country_code);
-		return -ENOENT;
-	}
 
 	mmwlan_init();
 #if CONFIG_WIFI_MORSEMICRO_MAX_TX_POWER_DBM < 30

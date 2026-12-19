@@ -466,8 +466,19 @@ static int morsemicro_mgmt_reg_domain(const struct device *dev, struct wifi_reg_
 	switch (domain->oper) {
 	case WIFI_MGMT_SET: {
 		static char country_code[WIFI_COUNTRY_CODE_LEN + 1];
+		char requested[WIFI_COUNTRY_CODE_LEN + 1];
 		enum mmwlan_status status;
 		int ret;
+
+		memcpy(requested, domain->country_code, WIFI_COUNTRY_CODE_LEN);
+		requested[WIFI_COUNTRY_CODE_LEN] = '\0';
+
+		/* Reject unsupported regions before the transceiver is shut down, otherwise
+		 * the interface is left unusable until a supported region is set.
+		 */
+		if ((strcmp(requested, "00") != 0) && (morsemicro_region_validate(requested) < 0)) {
+			return -EINVAL;
+		}
 
 		mmwlan_scan_abort();
 
@@ -479,8 +490,7 @@ static int morsemicro_mgmt_reg_domain(const struct device *dev, struct wifi_reg_
 			return mmwlan_err_to_errno(status);
 		}
 
-		memcpy(country_code, domain->country_code, WIFI_COUNTRY_CODE_LEN);
-		country_code[WIFI_COUNTRY_CODE_LEN] = '\0';
+		memcpy(country_code, requested, sizeof(country_code));
 
 		/* Gets set in wlan_start with valid reg  */
 		dev_data->channel_list = NULL;
