@@ -61,7 +61,7 @@
 		reg = <0>;
 
 		bcf = "bcf_mf15457.mbin";
-		busy-gpios = <&gpiob 5 GPIO_ACTIVE_HIGH>;
+		busy-gpios = <&gpiob 5 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
 		wakeup-gpios = <&gpiod 0 GPIO_ACTIVE_HIGH>;
 		resetn-gpios = <&gpioe 0 GPIO_ACTIVE_LOW>;
 		spi-irq-gpios = <&gpiob 15 GPIO_ACTIVE_LOW>;
