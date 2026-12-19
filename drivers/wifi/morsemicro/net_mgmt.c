@@ -12,6 +12,8 @@ LOG_MODULE_DECLARE(LOG_MODULE_NAME, CONFIG_WIFI_LOG_LEVEL);
 #include <errno.h>
 #include <zephyr/net/wifi_mgmt.h>
 
+#include <morsemicro/region.h>
+
 #include "morsemicro_common.h"
 #include "morsemicro_mgmt.h"
 #include "mmwlan.h"
@@ -279,6 +281,11 @@ int morsemicro_region_validate(const char *country_code)
 	return 0;
 }
 
+__weak const char *morsemicro_boot_region(void)
+{
+	return CONFIG_WIFI_MORSEMICRO_REGION;
+}
+
 int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data,
 			  const char *country_code)
 {
@@ -406,6 +413,7 @@ void morsemicro_iface_init(struct net_if *iface)
 	const struct device *dev = net_if_get_device(iface);
 	struct morsemicro_data *dev_data = dev->data;
 	struct ethernet_context *eth_ctx = net_if_l2_data(iface);
+	const char *region;
 
 	eth_ctx->eth_if_type = L2_ETH_IF_TYPE_WIFI;
 	dev_data->sta.iface = iface;
@@ -428,7 +436,15 @@ void morsemicro_iface_init(struct net_if *iface)
 		net_if_flag_set(iface, NET_IF_NO_AUTO_START);
 	}
 
-	if (morsemicro_wlan_start(iface, dev_data, CONFIG_WIFI_MORSEMICRO_REGION) != 0) {
+	region = morsemicro_boot_region();
+	if ((strcmp(region, CONFIG_WIFI_MORSEMICRO_REGION) != 0) &&
+	    (morsemicro_region_validate(region) != 0)) {
+		LOG_WRN("Boot region %s unsupported, using %s", region,
+			CONFIG_WIFI_MORSEMICRO_REGION);
+		region = CONFIG_WIFI_MORSEMICRO_REGION;
+	}
+
+	if (morsemicro_wlan_start(iface, dev_data, region) != 0) {
 		LOG_DBG("%s: mmwlan start failed, interface left down", __func__);
 	}
 }
