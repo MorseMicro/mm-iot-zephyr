@@ -12,6 +12,8 @@ LOG_MODULE_DECLARE(LOG_MODULE_NAME, CONFIG_WIFI_LOG_LEVEL);
 #include <errno.h>
 #include <zephyr/net/wifi_mgmt.h>
 
+#include <morsemicro/region.h>
+
 #include "morsemicro_common.h"
 #include "morsemicro_mgmt.h"
 #include "mmwlan.h"
@@ -266,6 +268,24 @@ static int bcf_reg_dne(const char *country_code)
 	return -EINVAL;
 }
 
+int morsemicro_region_validate(const char *country_code)
+{
+	if (bcf_reg_dne(country_code)) {
+		LOG_ERR("Region %s missing radio configuration parameters in BCF", country_code);
+		return -EINVAL;
+	}
+	if (mmwlan_lookup_regulatory_domain(get_regulatory_db(), country_code) == NULL) {
+		LOG_ERR("Region %s missing Wi-Fi channel definitions in mmregdb", country_code);
+		return -ENOENT;
+	}
+	return 0;
+}
+
+__weak const char *morsemicro_boot_region(void)
+{
+	return CONFIG_WIFI_MORSEMICRO_REGION;
+}
+
 int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data,
 			  const char *country_code)
 {
@@ -273,21 +293,17 @@ int morsemicro_wlan_start(struct net_if *iface, struct morsemicro_data *dev_data
 	const struct mmwlan_s1g_channel_list *channel_list;
 	struct mmwlan_boot_args boot_args = MMWLAN_BOOT_ARGS_INIT;
 	struct mmwlan_sta_args init_args = MMWLAN_STA_ARGS_INIT;
+	int ret;
 #if defined(CONFIG_WIFI_MORSEMICRO_AP_MODE)
 	struct mmwlan_ap_args ap_init_args = MMWLAN_AP_ARGS_INIT;
 #endif
 
-	if (bcf_reg_dne(country_code)) {
-		LOG_ERR("Region %s missing radio configuration parameters in BCF", country_code);
+	ret = morsemicro_region_validate(country_code);
+	if (ret < 0) {
 		dev_data->channel_list = NULL;
-		return -EINVAL;
+		return ret;
 	}
-
 	channel_list = mmwlan_lookup_regulatory_domain(get_regulatory_db(), country_code);
-	if (channel_list == NULL) {
-		LOG_ERR("Region %s missing Wi-Fi channel definitions in mmregdb", country_code);
-		return -ENOENT;
-	}
 
 	mmwlan_init();
 #if CONFIG_WIFI_MORSEMICRO_MAX_TX_POWER_DBM < 30
@@ -397,6 +413,7 @@ void morsemicro_iface_init(struct net_if *iface)
 	const struct device *dev = net_if_get_device(iface);
 	struct morsemicro_data *dev_data = dev->data;
 	struct ethernet_context *eth_ctx = net_if_l2_data(iface);
+	const char *region;
 
 	eth_ctx->eth_if_type = L2_ETH_IF_TYPE_WIFI;
 	dev_data->sta.iface = iface;
@@ -419,7 +436,15 @@ void morsemicro_iface_init(struct net_if *iface)
 		net_if_flag_set(iface, NET_IF_NO_AUTO_START);
 	}
 
-	if (morsemicro_wlan_start(iface, dev_data, CONFIG_WIFI_MORSEMICRO_REGION) != 0) {
+	region = morsemicro_boot_region();
+	if ((strcmp(region, CONFIG_WIFI_MORSEMICRO_REGION) != 0) &&
+	    (morsemicro_region_validate(region) != 0)) {
+		LOG_WRN("Boot region %s unsupported, using %s", region,
+			CONFIG_WIFI_MORSEMICRO_REGION);
+		region = CONFIG_WIFI_MORSEMICRO_REGION;
+	}
+
+	if (morsemicro_wlan_start(iface, dev_data, region) != 0) {
 		LOG_DBG("%s: mmwlan start failed, interface left down", __func__);
 	}
 }

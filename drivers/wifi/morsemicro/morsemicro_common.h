@@ -108,6 +108,15 @@ extern const struct morsemicro_bus_ops morsemicro_bus_ops_sdio;
 void morsemicro_iface_init(struct net_if *iface);
 
 /**
+ * @brief Validate that a regulatory domain is supported by the BCF and regulatory database
+ *
+ * @param[in] country_code: NULL terminated alpha2 reg domain.
+ *
+ * @return 0 when supported, negative errno otherwise.
+ */
+int morsemicro_region_validate(const char *country_code);
+
+/**
  * @brief Starts mmlwan with the provided domain
  *
  * @param[in] iface: net_if being brought up.

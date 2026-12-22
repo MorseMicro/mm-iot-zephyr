@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 zephyr_library_include_directories(${CMAKE_CURRENT_SOURCE_DIR})
+zephyr_include_directories(${ZEPHYR_CURRENT_MODULE_DIR}/include)
 
 if (CONFIG_WIFI_MORSEMICRO_UNPATCHED_WORKAROUNDS)
   zephyr_include_directories(${CMAKE_CURRENT_SOURCE_DIR})
