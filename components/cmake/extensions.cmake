@@ -281,6 +281,10 @@ function (morsemicro_add_mangled_library)
   set(_lib_files)
   foreach (_lib IN LISTS ARG_LIBS)
     list(APPEND _lib_files "$<TARGET_FILE:${_lib}>")
+    # objcopy won't rename symbols in LTO objects, ergo mangler needs the symbol tables retained.
+    if (CONFIG_LTO)
+      target_compile_options(${_lib} PRIVATE -fno-lto)
+    endif ()
   endforeach ()
 
   set(_merged_path "${ARG_WORKING_DIRECTORY}/${ARG_NAME}.merged.a")
