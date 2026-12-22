@@ -82,6 +82,7 @@ set(SRCS
     ${MMIOT_ROOT}/framework/morselib/src/driver/driver_task.c
     ${MMIOT_ROOT}/framework/morselib/src/driver/puff/puff.c
     ${MMIOT_ROOT}/framework/morselib/src/driver/morse_crc/morse_crc.c
+    ${MMIOT_ROOT}/framework/morselib/src/driver/morse_driver/chip_if.c
     ${MMIOT_ROOT}/framework/morselib/src/driver/morse_driver/command.c
     ${MMIOT_ROOT}/framework/morselib/src/driver/morse_driver/coredump.c
     ${MMIOT_ROOT}/framework/morselib/src/driver/morse_driver/event.c
