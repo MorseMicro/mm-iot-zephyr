@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Morse Micro
+ * Copyright 2025-2026 Morse Micro
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -20,7 +20,6 @@
 /* MQTT definitions */
 #define BROKER_ADDR    CONFIG_MQTT_BROKER_ADDR
 #define BROKER_PORT    CONFIG_MQTT_BROKER_PORT
-#define MQTT_CLIENTID  CONFIG_BOARD "_client"
 #define MQTT_TOPIC     "twister/input"
 #define MQTT_SUB_TOPIC "twister/output"
 

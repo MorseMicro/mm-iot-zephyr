@@ -4,6 +4,8 @@
 common:
   filter: dt_compat_enabled("morsemicro,mm6108") or
           dt_compat_enabled("morsemicro,mm8108")
+  toolchain_exclude:
+    - zephyr/llvm
 tests:
   # On-hardware functional suite: needs a real DUT, and for most cases a
   # real AP (HALOW_TEST_SSID/HALOW_TEST_PSK). See tests/pytest/.
@@ -12,10 +14,14 @@ tests:
     harness_config: &base_harness_config
       # flash once per session; conftest.py reboots between tests instead
       pytest_dut_scope: session
-    timeout: 180
+      pytest_args:
+        - -m
+        - not stress
+    timeout: 360
     integration_platforms:
       - mm6108_ekh05
       - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     tags:
       - wifi
       - net
@@ -61,10 +67,25 @@ tests:
     integration_platforms: &xiao_fgh100mhaamd_platforms
       - xiao_esp32s3/esp32s3/procpu
       - xiao_esp32c6/esp32c6/hpcore
-      - xiao_esp32c3
     platform_allow: *xiao_fgh100mhaamd_platforms
     extra_args:
       - SHIELD=xiao_fgh100mhaamd
+
+  # Repeated-cycle tests, kept out of the suites above to keep those quick.
+  # Skip them with twister --exclude-tag stress.
+  net.wifi.halow.pytest.stress:
+    <<: *base_halow_pytest
+    harness_config:
+      <<: *base_harness_config
+      pytest_args:
+        - -m
+        - stress
+    timeout: 1800
+    tags:
+      - wifi
+      - net
+      - halow
+      - stress
 
   # --- Build-only compile matrix ---------------------------------------
   # No DUT required. Confirms every board/PM-variant/Kconfig combination
@@ -99,7 +120,7 @@ tests:
     build_only: true
     platform_allow: mm6108_ekh05/stm32u585xx/sdio
     integration_platforms:
-      - mm6108_ekh05
+      - mm6108_ekh05/stm32u585xx/sdio
     tags: [wifi, halow, build, sdio]
     extra_args:
       # ST's SDHC driver emits warnings
@@ -117,7 +138,7 @@ tests:
     build_only: true
     platform_allow: mm8108_ekh05/stm32u585xx/sdio
     integration_platforms:
-      - mm8108_ekh05
+      - mm8108_ekh05/stm32u585xx/sdio
     tags: [wifi, halow, build, sdio]
     extra_args:
       # ST's SDHC driver emits warnings

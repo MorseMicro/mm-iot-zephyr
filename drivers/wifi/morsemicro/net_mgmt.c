@@ -10,10 +10,12 @@ LOG_MODULE_DECLARE(LOG_MODULE_NAME, CONFIG_WIFI_LOG_LEVEL);
 #include <zephyr/device.h>
 #include <string.h>
 #include <errno.h>
+#include <zephyr/net/ethernet.h>
 #include <zephyr/net/wifi_mgmt.h>
 
 #include "morsemicro_common.h"
 #include "morsemicro_mgmt.h"
+#include "mmhal.h"
 #include "mmwlan.h"
 #include "mmpkt.h"
 #include "mmregdb.h"
@@ -420,6 +422,14 @@ void morsemicro_iface_init(struct net_if *iface)
 	}
 
 	if (morsemicro_wlan_start(iface, dev_data, CONFIG_WIFI_MORSEMICRO_REGION) != 0) {
+		struct net_linkaddr *linkaddr = net_if_get_link_addr(iface);
+
+		if (linkaddr->len != MMWLAN_MAC_ADDR_LEN ||
+		    !net_eth_is_addr_valid((struct net_eth_addr *)linkaddr->addr)) {
+			mmhal_read_mac_addr(dev_data->sta.mac_addr);
+			net_if_set_link_addr(iface, dev_data->sta.mac_addr, MMWLAN_MAC_ADDR_LEN,
+					     NET_LINK_ETHERNET);
+		}
 		LOG_DBG("%s: mmwlan start failed, interface left down", __func__);
 	}
 }

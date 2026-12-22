@@ -1,5 +1,5 @@
 /*
- * Copyright 2025 Morse Micro
+ * Copyright 2025-2026 Morse Micro
  *
  * SPDX-License-Identifier: Apache-2.0
  */
@@ -19,6 +19,8 @@ static atomic_t mqtt_is_connected;
 
 extern bool done;
 
+#define MAC_ADDR_LEN 13
+
 #define BUFFER_SIZE 256
 static uint8_t rx_payload_buf[BUFFER_SIZE];
 static uint8_t rx_buffer[BUFFER_SIZE];
@@ -27,6 +29,7 @@ static uint8_t tx_buffer[BUFFER_SIZE];
 /* Global structs */
 struct mqtt_client client;
 static struct sockaddr_storage broker;
+static char client_id[sizeof(CONFIG_BOARD) + MAC_ADDR_LEN];
 static struct mqtt_topic subscribe_topic = {
 	.topic =
 		{
@@ -218,12 +221,18 @@ int init_mqtt()
 		return rc;
 	}
 
+	struct net_linkaddr *mac = net_if_get_link_addr(net_if_get_first_wifi());
+
+	snprintf(client_id, sizeof(client_id), "%s_%02x%02x%02x%02x%02x%02x", CONFIG_BOARD,
+		 mac->addr[0], mac->addr[1], mac->addr[2], mac->addr[3], mac->addr[4],
+		 mac->addr[5]);
+
 	mqtt_client_init(&client);
 
 	client.broker = (struct sockaddr *)&broker;
 	client.evt_cb = mqtt_evt_handler;
-	client.client_id.utf8 = (uint8_t *)MQTT_CLIENTID;
-	client.client_id.size = strlen(MQTT_CLIENTID);
+	client.client_id.utf8 = (uint8_t *)client_id;
+	client.client_id.size = strlen(client_id);
 	client.password = NULL;
 	client.user_name = NULL;
 	client.protocol_version = MQTT_VERSION_3_1_1;
@@ -236,7 +245,7 @@ int init_mqtt()
 	client.transport.type = MQTT_TRANSPORT_NON_SECURE;
 
 	LOG_INF("broker: %p", client.broker);
-	LOG_INF("client_id size: %d", client.client_id.size);
+	LOG_INF("client_id: %s", client_id);
 	LOG_INF("evt_cb: %p", client.evt_cb);
 
 	LOG_INF("Connecting to %s:%d …", BROKER_ADDR, BROKER_PORT);
