@@ -59,17 +59,28 @@ tests:
     platform_allow: *mmech18_platforms
     extra_args:
       - SHIELD=morsemicro_mmech18
-  net.wifi.halow.xiao_fgh100mhaamd.pytest:
+  net.wifi.halow.xiao_fgh100mhaamd.pytest: &xiao_fgh100mhaamd_pytest
     <<: *base_halow_pytest
-    harness_config:
+    harness_config: &xiao_fgh100mhaamd_harness_config
       <<: *base_harness_config
       fixture: xiao_fgh100mhaamd
     integration_platforms: &xiao_fgh100mhaamd_platforms
       - xiao_esp32s3/esp32s3/procpu
       - xiao_esp32c6/esp32c6/hpcore
+      - xiao_esp32c3
+      - xiao_esp32c5/esp32c5/hpcore
     platform_allow: *xiao_fgh100mhaamd_platforms
     extra_args:
       - SHIELD=xiao_fgh100mhaamd
+  net.wifi.halow.xiao_fgh100mhaamd_ps.pytest: &xiao_fgh100mhaamd_ps_pytest
+    <<: *base_halow_pytest
+    harness_config: &xiao_fgh100mhaamd_ps_harness_config
+      <<: *base_harness_config
+      fixture: xiao_fgh100mhaamd_ps
+    integration_platforms: *xiao_fgh100mhaamd_platforms
+    platform_allow: *xiao_fgh100mhaamd_platforms
+    extra_args:
+      - SHIELD=xiao_fgh100mhaamd_ps
 
   # Repeated-cycle tests, kept out of the suites above to keep those quick.
   # Skip them with twister --exclude-tag stress.
@@ -77,15 +88,29 @@ tests:
     <<: *base_halow_pytest
     harness_config:
       <<: *base_harness_config
-      pytest_args:
+      pytest_args: &stress_pytest_args
         - -m
         - stress
     timeout: 1800
-    tags:
+    tags: &stress_tags
       - wifi
       - net
       - halow
       - stress
+  net.wifi.halow.xiao_fgh100mhaamd.pytest.stress:
+    <<: *xiao_fgh100mhaamd_pytest
+    harness_config:
+      <<: *xiao_fgh100mhaamd_harness_config
+      pytest_args: *stress_pytest_args
+    timeout: 1800
+    tags: *stress_tags
+  net.wifi.halow.xiao_fgh100mhaamd_ps.pytest.stress:
+    <<: *xiao_fgh100mhaamd_ps_pytest
+    harness_config:
+      <<: *xiao_fgh100mhaamd_ps_harness_config
+      pytest_args: *stress_pytest_args
+    timeout: 1800
+    tags: *stress_tags
 
   # --- Build-only compile matrix ---------------------------------------
   # No DUT required. Confirms every board/PM-variant/Kconfig combination

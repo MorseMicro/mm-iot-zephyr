@@ -133,3 +133,41 @@ tests:
       - wifi
       - morsemicro
       - build-only
+
+  porting_assistant.build.shield.xiao_fgh100mhaamd:
+    platform_allow:
+      - xiao_esp32s3/esp32s3/procpu
+      - xiao_esp32c6/esp32c6/hpcore
+      - xiao_esp32c3
+      - xiao_esp32c5/esp32c5/hpcore
+    build_only: true
+    extra_args:
+      - SHIELD=xiao_fgh100mhaamd
+      - CONFIG_COMPILER_WARNINGS_AS_ERRORS=n
+    extra_configs:
+      - platform:xiao_esp32c3/esp32c3:CONFIG_WIFI_ESP32=n
+      - platform:xiao_esp32c5/esp32c5/hpcore:CONFIG_WIFI_ESP32=n
+    tags:
+      - shield
+      - wifi
+      - morsemicro
+      - build-only
+
+  porting_assistant.build.shield.xiao_fgh100mhaamd_ps:
+    platform_allow:
+      - xiao_esp32s3/esp32s3/procpu
+      - xiao_esp32c6/esp32c6/hpcore
+      - xiao_esp32c3
+      - xiao_esp32c5/esp32c5/hpcore
+    build_only: true
+    extra_args:
+      - SHIELD=xiao_fgh100mhaamd_ps
+      - CONFIG_COMPILER_WARNINGS_AS_ERRORS=n
+    extra_configs:
+      - platform:xiao_esp32c3/esp32c3:CONFIG_WIFI_ESP32=n
+      - platform:xiao_esp32c5/esp32c5/hpcore:CONFIG_WIFI_ESP32=n
+    tags:
+      - shield
+      - wifi
+      - morsemicro
+      - build-only
