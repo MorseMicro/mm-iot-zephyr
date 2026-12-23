@@ -174,12 +174,12 @@ void mmhal_wlan_set_spi_irq_enabled(bool enabled)
 		 * to be retrived. Ideally the interrupt pin would be configured as a low level
 		 * interrupt.
 		 */
+		gpio_pin_interrupt_configure_dt(&bus_config.spi_irq, GPIO_INT_EDGE_TO_ACTIVE);
 		if (mmhal_wlan_spi_irq_is_asserted()) {
 			if (spi_irq_handler != NULL) {
 				spi_irq_handler();
 			}
 		}
-		gpio_pin_interrupt_configure_dt(&bus_config.spi_irq, GPIO_INT_EDGE_TO_ACTIVE);
 	} else {
 		gpio_pin_interrupt_configure_dt(&bus_config.spi_irq, GPIO_INT_DISABLE);
 	}
